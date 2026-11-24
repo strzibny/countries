@@ -1,115 +1,95 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { isUuid, query, queryOne } from '@/lib/db'
+import { getCurrentUser } from '@/lib/session'
+
+type Params = { params: Promise<{ id: string }> }
 
 // GET /api/lists/[id] - Fetch single list with all countries
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const supabase = await createClient()
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
+    const user = await getCurrentUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-
-    const { data: list, error } = await supabase
-      .from('country_lists')
-      .select(`
-        *,
-        list_countries(*)
-      `)
-      .eq('id', id)
-      .eq('user_id', user.id)
-      .single()
-
-    if (error) {
-      if (error.code === 'PGRST116') {
-        return NextResponse.json({ error: 'List not found' }, { status: 404 })
-      }
-      console.error('Error fetching list:', error)
-      return NextResponse.json({ error: 'Failed to fetch list' }, { status: 500 })
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    // Transform to match expected structure
-    const listWithCountries = {
-      ...list,
-      countries: list.list_countries || [],
-      list_countries: undefined,
+    const list = await queryOne('SELECT * FROM country_lists WHERE id = $1 AND user_id = $2', [id, user.id])
+    if (!list) {
+      return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ list: listWithCountries })
+    const countries = await query('SELECT * FROM list_countries WHERE list_id = $1 ORDER BY created_at', [id])
+
+    return NextResponse.json({ list: { ...list, countries } })
   } catch (error) {
     console.error('Error in GET /api/lists/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
-// PATCH /api/lists/[id] - Update list name/description
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// PATCH /api/lists/[id] - Update list name/description/groups/visibility
+export async function PATCH(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const supabase = await createClient()
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
+    const user = await getCurrentUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
     const body = await request.json()
     const { name, description, groups, is_public, is_discoverable } = body
 
-    const updates: { name?: string; description?: string | null; groups?: unknown[]; is_public?: boolean; is_discoverable?: boolean } = {}
-    if (name !== undefined) updates.name = name.trim()
-    if (description !== undefined) updates.description = description?.trim() || null
-    if (groups !== undefined) updates.groups = groups
-    if (is_public !== undefined) updates.is_public = is_public
-    if (is_discoverable !== undefined) updates.is_discoverable = is_discoverable
-
-    // If making not public, also turn off discoverable
-    if (is_public === false) {
-      updates.is_discoverable = false
+    const current = await queryOne<{ is_public: boolean }>(
+      'SELECT is_public FROM country_lists WHERE id = $1 AND user_id = $2',
+      [id, user.id],
+    )
+    if (!current) {
+      return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    // Discoverable requires public to be true
-    if (is_discoverable === true && is_public !== true) {
-      // Check current list state to see if it's already public
-      const { data: currentList } = await supabase
-        .from('country_lists')
-        .select('is_public')
-        .eq('id', id)
-        .eq('user_id', user.id)
-        .single()
-
-      if (!currentList?.is_public && is_public !== true) {
-        return NextResponse.json(
-          { error: 'List must be public before it can be discoverable' },
-          { status: 400 }
-        )
-      }
+    // Discoverable requires the list to be (or become) public
+    if (is_discoverable === true && is_public !== true && !current.is_public) {
+      return NextResponse.json(
+        { error: 'List must be public before it can be discoverable' },
+        { status: 400 },
+      )
     }
 
-    const { data: list, error } = await supabase
-      .from('country_lists')
-      .update(updates)
-      .eq('id', id)
-      .eq('user_id', user.id)
-      .select()
-      .single()
+    const sets: string[] = []
+    const values: unknown[] = []
+    const set = (column: string, value: unknown, cast = '') => {
+      values.push(value)
+      sets.push(`${column} = $${values.length}${cast}`)
+    }
 
-    if (error) {
-      if (error.code === 'PGRST116') {
-        return NextResponse.json({ error: 'List not found' }, { status: 404 })
-      }
-      console.error('Error updating list:', error)
-      return NextResponse.json({ error: 'Failed to update list' }, { status: 500 })
+    if (name !== undefined) set('name', String(name).trim())
+    if (description !== undefined) set('description', description?.trim() || null)
+    if (groups !== undefined) set('groups', JSON.stringify(Array.isArray(groups) ? groups : []), '::jsonb')
+    if (is_public !== undefined) set('is_public', Boolean(is_public))
+    // Making a list private also makes it undiscoverable
+    if (is_public === false) set('is_discoverable', false)
+    else if (is_discoverable !== undefined) set('is_discoverable', Boolean(is_discoverable))
+
+    if (sets.length === 0) {
+      const list = await queryOne('SELECT * FROM country_lists WHERE id = $1', [id])
+      return NextResponse.json({ list })
+    }
+
+    values.push(id, user.id)
+    const list = await queryOne(
+      `UPDATE country_lists SET ${sets.join(', ')}
+        WHERE id = $${values.length - 1} AND user_id = $${values.length}
+        RETURNING *`,
+      values,
+    )
+    if (!list) {
+      return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
     return NextResponse.json({ list })
@@ -119,31 +99,19 @@ export async function PATCH(
   }
 }
 
-// DELETE /api/lists/[id] - Delete list
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+// DELETE /api/lists/[id] - Delete list (its countries cascade)
+export async function DELETE(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const supabase = await createClient()
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
+    const user = await getCurrentUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-
-    const { error } = await supabase
-      .from('country_lists')
-      .delete()
-      .eq('id', id)
-      .eq('user_id', user.id)
-
-    if (error) {
-      console.error('Error deleting list:', error)
-      return NextResponse.json({ error: 'Failed to delete list' }, { status: 500 })
+    if (!isUuid(id)) {
+      return NextResponse.json({ success: true })
     }
+
+    await query('DELETE FROM country_lists WHERE id = $1 AND user_id = $2', [id, user.id])
 
     return NextResponse.json({ success: true })
   } catch (error) {

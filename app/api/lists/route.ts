@@ -1,63 +1,36 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { pool, query } from '@/lib/db'
+import { getCurrentUser } from '@/lib/session'
 
 // GET /api/lists - Fetch all user's lists with country counts
 export async function GET() {
   try {
-    const supabase = await createClient()
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
+    const user = await getCurrentUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Fetch lists with country counts
-    const { data: lists, error } = await supabase
-      .from('country_lists')
-      .select(`
-        *,
-        list_countries(count)
-      `)
-      .eq('user_id', user.id)
-      .order('updated_at', { ascending: false })
+    const lists = await query(
+      `SELECT l.*,
+              (SELECT count(*)::int FROM list_countries c WHERE c.list_id = l.id) AS country_count
+         FROM country_lists l
+        WHERE l.user_id = $1
+        ORDER BY l.updated_at DESC`,
+      [user.id],
+    )
 
-    if (error) {
-      console.error('Error fetching lists:', error)
-      return NextResponse.json({ error: 'Failed to fetch lists' }, { status: 500 })
-    }
-
-    // Transform the response to include country_count
-    interface ListWithCountries {
-      id: string
-      user_id: string
-      name: string
-      description: string | null
-      created_at: string
-      updated_at: string
-      list_countries?: { count: number }[]
-    }
-    const listsWithCount = lists?.map((list: ListWithCountries) => ({
-      ...list,
-      country_count: list.list_countries?.[0]?.count || 0,
-      list_countries: undefined,
-    }))
-
-    return NextResponse.json({ lists: listsWithCount })
+    return NextResponse.json({ lists })
   } catch (error) {
     console.error('Error in GET /api/lists:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
-// POST /api/lists - Create new list
+// POST /api/lists - Create new list (optionally with countries)
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient()
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
+    const user = await getCurrentUser()
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
@@ -68,45 +41,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 })
     }
 
-    // Create the list
-    const { data: list, error: listError } = await supabase
-      .from('country_lists')
-      .insert({
-        user_id: user.id,
-        name: name.trim(),
-        description: description?.trim() || null,
-        groups: groups || [],
-      })
-      .select()
-      .single()
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
 
-    if (listError) {
-      console.error('Error creating list:', listError)
-      return NextResponse.json({ error: 'Failed to create list' }, { status: 500 })
-    }
+      const { rows: [list] } = await client.query(
+        `INSERT INTO country_lists (user_id, name, description, groups)
+         VALUES ($1, $2, $3, $4::jsonb)
+         RETURNING *`,
+        [user.id, name.trim(), description?.trim() || null, JSON.stringify(Array.isArray(groups) ? groups : [])],
+      )
 
-    // If countries are provided, add them to the list
-    if (countries && Array.isArray(countries) && countries.length > 0) {
-      const countriesToInsert = countries.map((country: { country_code: string; country_name: string; notes?: string; color?: string; group_id?: string }) => ({
-        list_id: list.id,
-        country_code: country.country_code,
-        country_name: country.country_name,
-        notes: country.notes || null,
-        color: country.color || null,
-        group_id: country.group_id || null,
-      }))
-
-      const { error: countriesError } = await supabase
-        .from('list_countries')
-        .insert(countriesToInsert)
-
-      if (countriesError) {
-        console.error('Error adding countries:', countriesError)
-        // Don't fail the whole request, just log the error
+      if (Array.isArray(countries) && countries.length > 0) {
+        await client.query(
+          `INSERT INTO list_countries (list_id, country_code, country_name, notes, color, group_id)
+           SELECT $1, x.country_code, x.country_name, NULLIF(x.notes, ''), NULLIF(x.color, ''), NULLIF(x.group_id, '')
+             FROM jsonb_to_recordset($2::jsonb)
+                  AS x(country_code text, country_name text, notes text, color text, group_id text)
+            WHERE x.country_code IS NOT NULL AND x.country_name IS NOT NULL
+           ON CONFLICT (list_id, country_code) DO NOTHING`,
+          [list.id, JSON.stringify(countries)],
+        )
       }
-    }
 
-    return NextResponse.json({ list }, { status: 201 })
+      await client.query('COMMIT')
+      return NextResponse.json({ list }, { status: 201 })
+    } catch (error) {
+      await client.query('ROLLBACK')
+      console.error('Error creating list:', error)
+      return NextResponse.json({ error: 'Failed to create list' }, { status: 500 })
+    } finally {
+      client.release()
+    }
   } catch (error) {
     console.error('Error in POST /api/lists:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

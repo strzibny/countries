@@ -1,0 +1,10 @@
+.git
+.next
+node_modules
+.env*
+!.env.example
+.kamal
+.claude
+config/deploy.yml
+Dockerfile
+*.tsbuildinfo

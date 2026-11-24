@@ -1,60 +1,28 @@
 import { NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { query } from '@/lib/db'
 
 // GET /api/lists/public - Fetch all public & discoverable lists
 export async function GET(request: Request) {
   try {
-    const supabase = createAdminClient()
     const { searchParams } = new URL(request.url)
-    const query = searchParams.get('q')?.trim() || ''
+    const q = searchParams.get('q')?.trim() || ''
+    // Escape LIKE wildcards so the search term is matched literally
+    const pattern = q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null
 
-    let dbQuery = supabase
-      .from('country_lists')
-      .select(`
-        id,
-        name,
-        description,
-        updated_at,
-        user_id,
-        list_countries(count)
-      `)
-      .eq('is_public', true)
-      .eq('is_discoverable', true)
-      .order('updated_at', { ascending: false })
-      .limit(50)
-
-    if (query) {
-      dbQuery = dbQuery.ilike('name', `%${query}%`)
-    }
-
-    const { data: lists, error } = await dbQuery
-
-    if (error) {
-      console.error('Error fetching public lists:', error)
-      return NextResponse.json({ error: 'Failed to fetch lists' }, { status: 500 })
-    }
-
-    // Fetch owner names for all lists
-    const userIds = [...new Set(lists.map(l => l.user_id))]
-    const { data: profiles } = await supabase
-      .from('profiles')
-      .select('id, full_name')
-      .in('id', userIds)
-
-    const profileMap = new Map(
-      (profiles || []).map(p => [p.id, p.full_name || 'Anonymous'])
+    const lists = await query(
+      `SELECT l.id, l.name, l.description, l.updated_at,
+              (SELECT count(*)::int FROM list_countries c WHERE c.list_id = l.id) AS country_count,
+              COALESCE(NULLIF(p.full_name, ''), 'Anonymous') AS owner_name
+         FROM country_lists l
+         LEFT JOIN profiles p ON p.id = l.user_id
+        WHERE l.is_public AND l.is_discoverable
+          AND ($1::text IS NULL OR l.name ILIKE $1)
+        ORDER BY l.updated_at DESC
+        LIMIT 50`,
+      [pattern],
     )
 
-    const result = lists.map(list => ({
-      id: list.id,
-      name: list.name,
-      description: list.description,
-      updated_at: list.updated_at,
-      country_count: (list.list_countries as unknown as { count: number }[])?.[0]?.count ?? 0,
-      owner_name: profileMap.get(list.user_id) || 'Anonymous',
-    }))
-
-    return NextResponse.json({ lists: result }, {
+    return NextResponse.json({ lists }, {
       headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' },
     })
   } catch (error) {

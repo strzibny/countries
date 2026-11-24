@@ -1,0 +1,77 @@
+import { betterAuth } from 'better-auth'
+import { nextCookies } from 'better-auth/next-js'
+import { pool } from '@/lib/db'
+
+// Table and column names match db/migrations/001_initial.sql. `profiles` is the
+// user table, so ids migrated from Supabase keep working as foreign keys.
+export const auth = betterAuth({
+  database: pool,
+  baseURL: process.env.BETTER_AUTH_URL,
+  secret: process.env.BETTER_AUTH_SECRET,
+
+  socialProviders: {
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID as string,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+    },
+  },
+
+  user: {
+    modelName: 'profiles',
+    fields: {
+      name: 'full_name',
+      image: 'avatar_url',
+      emailVerified: 'email_verified',
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+    },
+  },
+  session: {
+    modelName: 'sessions',
+    fields: {
+      userId: 'user_id',
+      expiresAt: 'expires_at',
+      ipAddress: 'ip_address',
+      userAgent: 'user_agent',
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+    },
+  },
+  account: {
+    modelName: 'accounts',
+    fields: {
+      userId: 'user_id',
+      accountId: 'account_id',
+      providerId: 'provider_id',
+      accessToken: 'access_token',
+      refreshToken: 'refresh_token',
+      idToken: 'id_token',
+      accessTokenExpiresAt: 'access_token_expires_at',
+      refreshTokenExpiresAt: 'refresh_token_expires_at',
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+    },
+    // Migrated users whose Google identity could not be copied get linked
+    // to their existing profile by (Google-verified) email on first sign-in.
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ['google'],
+    },
+  },
+  verification: {
+    modelName: 'verifications',
+    fields: {
+      expiresAt: 'expires_at',
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+    },
+  },
+
+  advanced: {
+    database: { generateId: 'uuid' },
+  },
+
+  plugins: [nextCookies()],
+})
+
+export type AuthUser = typeof auth.$Infer.Session.user

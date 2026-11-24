@@ -1,15 +1,16 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
-import { Profile } from '@/types/database'
+import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { authClient } from '@/lib/auth-client'
+import { Profile } from '@/types/database'
+
+type SessionData = NonNullable<ReturnType<typeof authClient.useSession>['data']>
 
 interface AuthContextType {
-  user: User | null
+  user: SessionData['user'] | null
   profile: Profile | null
-  session: Session | null
+  session: SessionData['session'] | null
   isLoading: boolean
   signInWithGoogle: () => Promise<{ error: Error | null }>
   signOut: () => Promise<void>
@@ -18,117 +19,65 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [session, setSession] = useState<Session | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const router = useRouter()
-  const supabase = useMemo(() => createClient(), [])
+async function loadProfile(): Promise<Profile | null> {
+  try {
+    const response = await fetch('/api/auth/profile')
+    if (response.ok) return (await response.json()).profile
+  } catch (error) {
+    console.error('Error fetching profile:', error)
+  }
+  return null
+}
 
-  const fetchProfile = useCallback(async (userId: string) => {
-    try {
-      const response = await fetch(`/api/auth/profile?userId=${userId}`)
-      if (response.ok) {
-        const data = await response.json()
-        setProfile(data.profile)
-      }
-    } catch (error) {
-      console.error('Error fetching profile:', error)
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter()
+  const { data, isPending } = authClient.useSession()
+  const user = data?.user ?? null
+  const userId = user?.id ?? null
+
+  // The profile is tagged with the user it belongs to, so a stale profile is
+  // never shown after sign-out or a user switch.
+  const [loaded, setLoaded] = useState<{ userId: string; profile: Profile | null } | null>(null)
+  const profile = userId && loaded?.userId === userId ? loaded.profile : null
+  const isProfileLoading = userId !== null && loaded?.userId !== userId
+
+  // Load the profile whenever the signed-in user changes.
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    loadProfile().then((p) => {
+      if (!cancelled) setLoaded({ userId, profile: p })
+    })
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [userId])
 
   const refreshProfile = useCallback(async () => {
-    if (user) {
-      await fetchProfile(user.id)
-    }
-  }, [user, fetchProfile])
-
-  useEffect(() => {
-    if (!supabase) {
-      setIsLoading(false)
-      return
-    }
-
-    const initAuth = async () => {
-      try {
-        const { data: { user }, error } = await supabase.auth.getUser()
-        if (error) {
-          setUser(null)
-          setSession(null)
-        } else {
-          setUser(user)
-          const { data: { session } } = await supabase.auth.getSession()
-          setSession(session)
-          if (user) {
-            await fetchProfile(user.id)
-          }
-        }
-      } catch (error) {
-        console.error('Error getting user:', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    initAuth()
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event: AuthChangeEvent, session: Session | null) => {
-        setSession(session)
-        setUser(session?.user ?? null)
-
-        if (session?.user) {
-          await fetchProfile(session.user.id)
-        } else {
-          setProfile(null)
-        }
-
-        // Don't redirect if on a public page
-        const isPublicPage = window.location.pathname.startsWith('/public')
-
-        if (event === 'SIGNED_IN' && !isPublicPage) {
-          router.push('/')
-        }
-
-        if (event === 'SIGNED_OUT' && !isPublicPage) {
-          router.push('/')
-        }
-      }
-    )
-
-    return () => subscription.unsubscribe()
-  }, [supabase, fetchProfile, router])
+    if (userId) setLoaded({ userId, profile: await loadProfile() })
+  }, [userId])
 
   const signInWithGoogle = async () => {
-    if (!supabase) {
-      return { error: new Error('Supabase client not initialized') }
-    }
-
-    const redirectUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin
-    const { error } = await supabase.auth.signInWithOAuth({
+    // Redirects to Google; on return Better Auth sets the session cookie and
+    // sends the user to callbackURL.
+    const { error } = await authClient.signIn.social({
       provider: 'google',
-      options: {
-        redirectTo: `${redirectUrl}/auth/callback`,
-      },
+      callbackURL: '/',
+      errorCallbackURL: '/login?error=Could not authenticate',
     })
-
-    return { error: error ? new Error(error.message) : null }
+    return { error: error ? new Error(error.message || 'Sign in failed') : null }
   }
 
   const signOut = async () => {
-    if (!supabase) {
-      throw new Error('Supabase client not initialized')
-    }
-    const { error } = await supabase.auth.signOut()
+    const { error } = await authClient.signOut()
     if (error) {
       console.error('Error signing out:', error)
-      throw error
+      throw new Error(error.message || 'Sign out failed')
     }
-    setUser(null)
-    setProfile(null)
-    setSession(null)
-    router.push('/')
+    if (!window.location.pathname.startsWith('/public')) {
+      router.push('/')
+    }
+    router.refresh()
   }
 
   return (
@@ -136,8 +85,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         profile,
-        session,
-        isLoading,
+        session: data?.session ?? null,
+        isLoading: isPending || isProfileLoading,
         signInWithGoogle,
         signOut,
         refreshProfile,

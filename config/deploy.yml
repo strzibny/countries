@@ -1,0 +1,62 @@
+# Kamal 2 deploy config. Replace the <PLACEHOLDERS> before the first `kamal setup`.
+service: mycountrylist
+image: <REGISTRY_USER>/mycountrylist
+
+servers:
+  web:
+    - <SERVER_IP>
+
+# kamal-proxy terminates TLS (Let's Encrypt) and does zero-downtime deploys.
+proxy:
+  ssl: true
+  hosts:
+    - mycountrylist.com
+    - www.mycountrylist.com
+  app_port: 3000
+  healthcheck:
+    path: /up
+    interval: 3
+    timeout: 5
+
+registry:
+  # Docker Hub by default; for GHCR set `server: ghcr.io`.
+  username: <REGISTRY_USER>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+  args:
+    NEXT_PUBLIC_APP_URL: https://mycountrylist.com
+
+env:
+  clear:
+    BETTER_AUTH_URL: https://mycountrylist.com
+    NEXT_PUBLIC_APP_URL: https://mycountrylist.com
+  secret:
+    - DATABASE_URL
+    - BETTER_AUTH_SECRET
+    - GOOGLE_CLIENT_ID
+    - GOOGLE_CLIENT_SECRET
+
+accessories:
+  db:
+    image: postgres:17
+    host: <SERVER_IP>
+    # Bound to the server's loopback only: reachable through an SSH tunnel for
+    # migrations/backups, never from the internet. The app reaches it over the
+    # kamal docker network as `mycountrylist-db:5432`.
+    port: "127.0.0.1:5432:5432"
+    env:
+      clear:
+        POSTGRES_USER: mycountrylist
+        POSTGRES_DB: mycountrylist
+      secret:
+        - POSTGRES_PASSWORD
+    directories:
+      - data:/var/lib/postgresql/data
+
+aliases:
+  console: app exec --interactive --reuse "sh"
+  logs: app logs -f
+  dbc: accessory exec db --interactive --reuse "psql -U mycountrylist mycountrylist"
