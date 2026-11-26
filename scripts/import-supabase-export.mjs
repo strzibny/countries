@@ -128,7 +128,8 @@ const run = db.transaction(() => {
       country_code: String(c.country_code).trim().toUpperCase(),
       country_name: c.country_name,
       notes: blankToNull(c.notes),
-      color: blankToNull(c.color),
+      // The default color changed from blue to red (see db/migrations/002_default_color.sql)
+      color: !c.group_id && c.color === '#3b82f6' ? '#ef4444' : blankToNull(c.color),
       group_id: c.group_id == null ? null : String(c.group_id),
       created_at: iso(c.created_at, now),
       updated_at: iso(c.updated_at ?? c.created_at, now),

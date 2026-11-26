@@ -50,7 +50,12 @@ export const GROUP_COLORS = [
   { name: 'Teal', value: '#14b8a6' },
 ] as const
 
-export const DEFAULT_COLOR = '#3b82f6'
+// Color of selected countries that aren't in a group. Must contrast with the globe's
+// blue ocean and grey land, so not blue or grey.
+export const DEFAULT_COLOR = '#ef4444'
+
+// The default used to be blue; ungrouped countries saved before the change still carry it.
+export const LEGACY_DEFAULT_COLOR = '#3b82f6'
 
 // Country group for organizing selections
 export interface CountryGroup {

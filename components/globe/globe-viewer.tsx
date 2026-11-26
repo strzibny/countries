@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { Plus, Minus, RotateCcw, Pause, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buildCountryMeshes, countryAt, type CountryMeshes, type GeoJSON } from './globe-geometry'
-import { GLOBE, colorForCountry, hoverColor } from './globe-theme'
+import { GLOBE, colorForCountry } from './globe-theme'
 
 function isWebGLAvailable(): boolean {
   try {
@@ -129,7 +129,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
       container.appendChild(renderer.domElement)
 
       const scene = new THREE.Scene()
-      const camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 3000)
+      const camera = new THREE.PerspectiveCamera(75, width / height, 10, 3000) // near=10 (closest surface is 50 away) keeps depth precise enough for flat land
       camera.position.z = DEFAULT_DISTANCE
       cameraRef.current = camera
 
@@ -147,7 +147,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
 
       // Ocean
       const ocean = new THREE.Mesh(
-        new THREE.SphereGeometry(GLOBE.radius, 96, 64),
+        new THREE.SphereGeometry(GLOBE.radius * GLOBE.oceanRadius, 96, 64),
         new THREE.MeshPhongMaterial({
           color: GLOBE.ocean,
           specular: GLOBE.oceanSpecular,
@@ -256,7 +256,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
         const prev = hoverCodeRef.current
         hoverCodeRef.current = code
         if (prev) meshes.setColor(prev, colorForCountry(prev, selectedSetRef.current, countryColorsRef.current))
-        if (code) meshes.setColor(code, hoverColor(colorForCountry(code, selectedSetRef.current, countryColorsRef.current)))
+        if (code) meshes.setColor(code, colorForCountry(code, selectedSetRef.current, countryColorsRef.current), true)
         meshes.commitColors()
         requestRender()
       }
@@ -385,27 +385,22 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
       group.add(meshes.land, meshes.borders)
       for (const code of meshes.codes()) {
         meshes.setColor(code, colorForCountry(code, selectedSetRef.current, countryColorsRef.current))
-        meshes.setRaised(code, selectedSetRef.current.has(code))
       }
       meshes.commitColors()
-      meshes.commitPositions()
       requestRenderRef.current()
     })
     return () => { cancelled = true }
   }, [isReady, countries])
 
-  // Selection / colors changed: rewrite only the color + altitude buffers
+  // Selection / colors changed: rewrite only the color buffer
   useEffect(() => {
     const meshes = meshesRef.current
     if (!meshes) return
     const hover = hoverCodeRef.current
     for (const code of meshes.codes()) {
-      const color = colorForCountry(code, selectedSet, countryColors)
-      meshes.setColor(code, code === hover ? hoverColor(color) : color)
-      meshes.setRaised(code, selectedSet.has(code))
+      meshes.setColor(code, colorForCountry(code, selectedSet, countryColors), code === hover)
     }
     meshes.commitColors()
-    meshes.commitPositions()
     requestRenderRef.current()
   }, [selectedSet, countryColors])
 
@@ -455,7 +450,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
 
   if (!webGLSupported) {
     return (
-      <div className={`w-full h-full flex items-center justify-center bg-gray-900 rounded-lg ${className}`}>
+      <div className={`w-full h-full flex items-center justify-center bg-gray-950 rounded-lg ${className}`}>
         <div className="text-center text-white px-6">
           <p className="text-lg font-medium">WebGL is not available</p>
           <p className="text-sm text-gray-400 mt-2">
@@ -470,7 +465,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
   return (
     <div ref={containerRef} className={`w-full h-full relative ${className}`}>
       {!isReady && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-900 rounded-lg z-10">
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-950 rounded-lg z-10">
           <div className="text-white">Loading globe...</div>
         </div>
       )}

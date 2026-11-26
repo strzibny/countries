@@ -7,7 +7,7 @@ import { GroupFilter } from '@/components/globe/group-filter'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { CountryGroup } from '@/types/database'
+import { CountryGroup, DEFAULT_COLOR } from '@/types/database'
 import { Globe, ChevronRight, X, User, Info, List, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import {
@@ -91,7 +91,7 @@ export default function PublicListPage() {
 
   if (isLoading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-gray-900">
+      <div className="h-screen w-screen flex items-center justify-center bg-gray-950">
         <div className="text-white">Loading...</div>
       </div>
     )
@@ -99,7 +99,7 @@ export default function PublicListPage() {
 
   if (error || !list) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-gray-900 text-white">
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-gray-950 text-white">
         <h1 className="text-2xl font-bold mb-4">{error || 'List not found'}</h1>
         <Link href="/">
           <Button>Go to Home</Button>
@@ -114,20 +114,20 @@ export default function PublicListPage() {
 
   const selectedCountries = filteredCountries.map(c => c.country_code)
   const countryColors = filteredCountries.reduce((acc, c) => {
-    acc[c.country_code] = c.color || '#3b82f6'
+    acc[c.country_code] = c.color || DEFAULT_COLOR
     return acc
   }, {} as Record<string, string>)
 
   // Group countries by color for display
   const countriesByColor = list.countries.reduce((acc, c) => {
-    const color = c.color || '#3b82f6'
+    const color = c.color || DEFAULT_COLOR
     if (!acc[color]) acc[color] = []
     acc[color].push(c)
     return acc
   }, {} as Record<string, ListCountry[]>)
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-gray-900">
+    <div className="h-screen w-screen overflow-hidden bg-gray-950">
       {/* Header */}
       <header className="absolute top-0 left-0 right-0 z-20 bg-gradient-to-b from-gray-900/80 to-transparent">
         <div className="flex h-16 items-center justify-between px-6">

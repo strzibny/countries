@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from 'react'
-import { UnsavedCountrySelection, CountryGroup, DEFAULT_COLOR } from '@/types/database'
+import { UnsavedCountrySelection, CountryGroup, DEFAULT_COLOR, LEGACY_DEFAULT_COLOR } from '@/types/database'
 
 const STORAGE_KEY = 'unsaved_country_selections'
 const GROUPS_STORAGE_KEY = 'unsaved_country_groups'
@@ -16,7 +16,9 @@ export function useUnsavedSelections() {
     try {
       const storedSelections = localStorage.getItem(STORAGE_KEY)
       if (storedSelections) {
-        setSelections(JSON.parse(storedSelections))
+        const parsed: UnsavedCountrySelection[] = JSON.parse(storedSelections)
+        // Selections stored before the default color changed
+        setSelections(parsed.map(s => !s.group_id && s.color === LEGACY_DEFAULT_COLOR ? { ...s, color: DEFAULT_COLOR } : s))
       }
       const storedGroups = localStorage.getItem(GROUPS_STORAGE_KEY)
       if (storedGroups) {

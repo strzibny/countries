@@ -386,7 +386,7 @@ export default function Home() {
   const activeGroups = editingListId ? editGroups : groups
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-gray-900">
+    <div className="h-screen w-screen overflow-hidden bg-gray-950">
       {/* Header */}
       <header className="absolute top-0 left-0 right-0 z-20 bg-gradient-to-b from-gray-900/80 to-transparent">
         <div className="flex h-16 items-center justify-between px-6">
@@ -1022,7 +1022,7 @@ function ListDetailPanel({
 
             {/* Group List */}
             {editGroups.length === 0 && !showAddGroup && (
-              <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be blue by default.</p>
+              <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be red by default.</p>
             )}
 
             {groupedCountries.map(({ group, countries }) => (

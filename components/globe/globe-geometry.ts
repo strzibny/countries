@@ -1,4 +1,4 @@
-import { geoBounds, geoContains, geoDistance, geoInterpolate } from 'd3-geo'
+import { geoBounds, geoContains } from 'd3-geo'
 import { GLOBE, hexToRgb, srgbToLinear } from './globe-theme'
 
 // ---------------------------------------------------------------- data types
@@ -38,7 +38,7 @@ export function getCountryName(properties: GeoProperties | undefined): string {
 }
 
 // ---------------------------------------------------------------- coordinates
-// Same convention as three-globe / three-conic-polygon-geometry.
+// lng/lat <-> cartesian, y up (same convention three-globe used).
 
 function toCartesian(lng: number, lat: number, r: number): [number, number, number] {
   const phi = ((90 - lat) * Math.PI) / 180
@@ -54,6 +54,83 @@ function toLngLat(x: number, y: number, z: number): [number, number] {
   let lng = 90 - (theta * 180) / Math.PI
   if (lng > 180) lng -= 360
   return [lng, lat]
+}
+
+// ---------------------------------------------------------------- triangulation
+// Countries are cut into GRID-degree cells and each piece is triangulated exactly
+// (earcut). Small pieces keep every flat triangle close to the sphere, and the
+// triangulation never drops area (the old Delaunay-based one left holes that looked
+// like lakes). Cut points on shared cell edges are computed identically on both
+// sides, so neighbouring pieces meet without cracks.
+
+const GRID = 5
+
+type Pt = [number, number]
+
+/** Sutherland–Hodgman: keep the part of a ring where coord[axis] is >= k (keepAbove) or <= k. */
+function clipRing(ring: Pt[], axis: 0 | 1, k: number, keepAbove: boolean): Pt[] {
+  const out: Pt[] = []
+  const inside = (p: Pt) => (keepAbove ? p[axis] >= k : p[axis] <= k)
+  const cut = (a: Pt, b: Pt): Pt => {
+    const t = (k - a[axis]) / (b[axis] - a[axis])
+    const other = a[1 - axis] + t * (b[1 - axis] - a[1 - axis])
+    return axis === 0 ? [k, other] : [other, k]
+  }
+  for (let i = 0; i < ring.length; i++) {
+    const cur = ring[i]
+    const prev = ring[(i + ring.length - 1) % ring.length]
+    if (inside(cur)) {
+      if (!inside(prev)) out.push(cut(prev, cur))
+      out.push(cur)
+    } else if (inside(prev)) {
+      out.push(cut(prev, cur))
+    }
+  }
+  return out
+}
+
+function clipToBand(rings: Pt[][], axis: 0 | 1, lo: number, hi: number): Pt[][] {
+  const res: Pt[][] = []
+  for (const r of rings) {
+    const c = clipRing(clipRing(r, axis, lo, true), axis, hi, false)
+    if (c.length >= 3) res.push(c)
+  }
+  return res
+}
+
+/** Triangulate one polygon (outer ring + holes) in lng/lat; returns flat [lng, lat, ...] triangles. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function triangulatePolygon(THREE: any, polygon: number[][][]): number[] {
+  const rings = polygon.map((r) => {
+    const pts = r.map((p) => [p[0], p[1]] as Pt)
+    const [f, l] = [pts[0], pts[pts.length - 1]]
+    if (pts.length > 1 && f[0] === l[0] && f[1] === l[1]) pts.pop() // GeoJSON repeats the first point
+    return pts
+  })
+  const [outer, ...holes] = rings
+  let [w, e, s, n] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const [x, y] of outer) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y) }
+
+  const tris: number[] = []
+  for (let x0 = Math.floor(w / GRID) * GRID; x0 < e; x0 += GRID) {
+    const outerCol = clipToBand([outer], 0, x0, x0 + GRID)
+    if (!outerCol.length) continue
+    const holesCol = clipToBand(holes, 0, x0, x0 + GRID)
+    for (let y0 = Math.floor(s / GRID) * GRID; y0 < n; y0 += GRID) {
+      const [cell] = clipToBand(outerCol, 1, y0, y0 + GRID)
+      if (!cell) continue
+      const cellHoles = clipToBand(holesCol, 1, y0, y0 + GRID)
+      const contour = cell.map(([x, y]) => new THREE.Vector2(x, y))
+      const holeVecs = cellHoles.map((h) => h.map(([x, y]) => new THREE.Vector2(x, y)))
+      // triangulateShape may drop a repeated end point from these arrays, so index into them afterwards
+      const faces = THREE.ShapeUtils.triangulateShape(contour, holeVecs) as number[][]
+      const all = [contour, ...holeVecs].flat()
+      for (const [a, b, c] of faces) {
+        tris.push(all[a].x, all[a].y, all[b].x, all[b].y, all[c].x, all[c].y)
+      }
+    }
+  }
+  return tris
 }
 
 // ---------------------------------------------------------------- meshes
@@ -75,10 +152,9 @@ export interface CountryMeshes {
   borders: any
   entries: CountryEntry[]
   codes(): IterableIterator<string>
-  setColor(key: string, hex: string): void
-  setRaised(key: string, raised: boolean): void
+  /** Fill a country with one color; hover lightens it. */
+  setColor(key: string, hex: string, hover?: boolean): void
   commitColors(): void
-  commitPositions(): void
   dispose(): void
 }
 
@@ -89,17 +165,12 @@ const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0))
  * line mesh. Work is chunked so building doesn't freeze the page.
  */
 export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
-  const [THREE, { ConicPolygonGeometry }] = await Promise.all([
-    import('three'),
-    import('three-conic-polygon-geometry').then((m) => ({ ConicPolygonGeometry: m.default })),
-  ])
+  const THREE = await import('three')
 
   const R = GLOBE.radius
-  const landR = R * (1 + GLOBE.landAltitude)
   const borderR = R * (1 + GLOBE.borderAltitude)
 
   const positionChunks: Float32Array[] = []
-  const indexChunks: { index: ArrayLike<number>; offset: number }[] = []
   const borderPoints: number[] = []
   const entries: CountryEntry[] = []
   const usedKeys = new Set<string>()
@@ -119,30 +190,25 @@ export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
 
     const start = vertexCount
     for (const polygon of polygons) {
-      // Cap only (no sides, no bottom), subdivided to follow the sphere's curvature
-      const g = new ConicPolygonGeometry(polygon, R, landR, false, true, false, 4)
-      const pos = g.getAttribute('position').array as Float32Array
-      const index = g.getIndex()
-      positionChunks.push(new Float32Array(pos))
-      indexChunks.push({
-        index: index ? index.array : Array.from({ length: pos.length / 3 }, (_, i) => i),
-        offset: vertexCount,
-      })
+      // Fill: exact triangles in lng/lat, vertices placed on the sphere
+      const tris = triangulatePolygon(THREE, polygon)
+      const pos = new Float32Array((tris.length / 2) * 3)
+      for (let i = 0, j = 0; i < tris.length; i += 2, j += 3) pos.set(toCartesian(tris[i], tris[i + 1], R), j)
+      positionChunks.push(pos)
       vertexCount += pos.length / 3
-      g.dispose()
 
-      // Borders: every ring as line segments, subdivided along great circles
+      // Borders: every ring as line segments, split every ~1° along straight lng/lat
+      // lines, the same path the fill edges follow (e.g. the 49th parallel)
       for (const ring of polygon) {
         for (let i = 0; i < ring.length - 1; i++) {
-          const a = ring[i] as [number, number]
-          const b = ring[i + 1] as [number, number]
-          const steps = Math.max(1, Math.ceil((geoDistance(a, b) * 180) / Math.PI / 2)) // every ~2°
-          const interp = steps > 1 ? geoInterpolate(a, b) : null
-          let prev = a
-          for (let s = 1; s <= steps; s++) {
-            const next = s === steps ? b : (interp!(s / steps) as [number, number])
-            borderPoints.push(...toCartesian(prev[0], prev[1], borderR), ...toCartesian(next[0], next[1], borderR))
-            prev = next
+          const [ax, ay] = ring[i], [bx, by] = ring[i + 1]
+          const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))))
+          for (let k = 0; k < steps; k++) {
+            const t0 = k / steps, t1 = (k + 1) / steps
+            borderPoints.push(
+              ...toCartesian(ax + (bx - ax) * t0, ay + (by - ay) * t0, borderR),
+              ...toCartesian(ax + (bx - ax) * t1, ay + (by - ay) * t1, borderR),
+            )
           }
         }
       }
@@ -164,36 +230,21 @@ export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
   const positions = new Float32Array(vertexCount * 3)
   let p = 0
   for (const chunk of positionChunks) { positions.set(chunk, p); p += chunk.length }
-  const indexTotal = indexChunks.reduce((n, c) => n + c.index.length, 0)
-  const indices = vertexCount > 65535 ? new Uint32Array(indexTotal) : new Uint16Array(indexTotal)
-  let k = 0
-  for (const { index, offset } of indexChunks) {
-    for (let i = 0; i < index.length; i++) indices[k++] = index[i] + offset
-  }
 
-  const basePositions = new Float32Array(positions)
-  const normals = new Float32Array(vertexCount * 3)
-  for (let i = 0; i < vertexCount; i++) {
-    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2]
-    const len = Math.sqrt(x * x + y * y + z * z) || 1
-    normals[i * 3] = x / len; normals[i * 3 + 1] = y / len; normals[i * 3 + 2] = z / len
-  }
   const colors = new Float32Array(vertexCount * 3)
 
   const landGeometry = new THREE.BufferGeometry()
-  const positionAttr = new THREE.BufferAttribute(positions, 3)
   const colorAttr = new THREE.BufferAttribute(colors, 3)
-  positionAttr.setUsage(THREE.DynamicDrawUsage)
   colorAttr.setUsage(THREE.DynamicDrawUsage)
-  landGeometry.setAttribute('position', positionAttr)
-  landGeometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  landGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   landGeometry.setAttribute('color', colorAttr)
-  landGeometry.setIndex(new THREE.BufferAttribute(indices, 1))
   landGeometry.computeBoundingSphere()
 
   const land = new THREE.Mesh(
     landGeometry,
-    new THREE.MeshLambertMaterial({ vertexColors: true }),
+    // Unlit, so countries show their exact color (lighting pushed red toward orange).
+    // DoubleSide: earcut's winding isn't consistent; the far side is hidden by the ocean.
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
   )
 
   const borderGeometry = new THREE.BufferGeometry()
@@ -204,29 +255,22 @@ export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
   )
 
   const byKey = new Map(entries.map((e) => [e.key, e]))
-  const raiseScale = (1 + GLOBE.raisedAltitude) / (1 + GLOBE.landAltitude)
+  const lighten = (c: number, hover: boolean) => srgbToLinear(hover ? c + (255 - c) * GLOBE.hoverLighten : c)
 
   return {
     land,
     borders,
     entries,
     codes: () => byKey.keys(),
-    setColor(key, hex) {
+    setColor(key, hex, hover = false) {
       const e = byKey.get(key)
       if (!e) return
-      const [r, g, b] = hexToRgb(hex).map(srgbToLinear)
+      const [r, g, b] = hexToRgb(hex).map((c) => lighten(c, hover))
       for (let i = e.start; i < e.start + e.count; i++) {
         colors[i * 3] = r; colors[i * 3 + 1] = g; colors[i * 3 + 2] = b
       }
     },
-    setRaised(key, raised) {
-      const e = byKey.get(key)
-      if (!e) return
-      const s = raised ? raiseScale : 1
-      for (let i = e.start * 3; i < (e.start + e.count) * 3; i++) positions[i] = basePositions[i] * s
-    },
     commitColors() { colorAttr.needsUpdate = true },
-    commitPositions() { positionAttr.needsUpdate = true },
     dispose() {
       landGeometry.dispose(); land.material.dispose()
       borderGeometry.dispose(); borders.material.dispose()

@@ -230,7 +230,7 @@ export function CountryPanel({
 
             {/* Group List */}
             {groups.length === 0 && !showAddGroup && (
-              <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be blue by default.</p>
+              <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be red by default.</p>
             )}
 
             {groupedCountries.map(({ group, countries }) => (
