@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { pool, query } from '@/lib/db'
+import { all, db, get, now } from '@/lib/db'
+import { toList, type ListRow } from '@/lib/lists'
 import { getCurrentUser } from '@/lib/session'
 
 // GET /api/lists - Fetch all user's lists with country counts
@@ -10,20 +12,28 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const lists = await query(
+    const lists = all<ListRow>(
       `SELECT l.*,
-              (SELECT count(*)::int FROM list_countries c WHERE c.list_id = l.id) AS country_count
+              (SELECT count(*) FROM list_countries c WHERE c.list_id = l.id) AS country_count
          FROM country_lists l
-        WHERE l.user_id = $1
+        WHERE l.user_id = ?
         ORDER BY l.updated_at DESC`,
-      [user.id],
+      user.id,
     )
 
-    return NextResponse.json({ lists })
+    return NextResponse.json({ lists: lists.map(toList) })
   } catch (error) {
     console.error('Error in GET /api/lists:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
+}
+
+interface NewCountry {
+  country_code?: string
+  country_name?: string
+  notes?: string
+  color?: string
+  group_id?: string
 }
 
 // POST /api/lists - Create new list (optionally with countries)
@@ -41,37 +51,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 })
     }
 
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
-
-      const { rows: [list] } = await client.query(
-        `INSERT INTO country_lists (user_id, name, description, groups)
-         VALUES ($1, $2, $3, $4::jsonb)
+    const createList = db.transaction(() => {
+      const timestamp = now()
+      const list = get<ListRow>(
+        `INSERT INTO country_lists (id, user_id, name, description, groups, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
-        [user.id, name.trim(), description?.trim() || null, JSON.stringify(Array.isArray(groups) ? groups : [])],
-      )
+        randomUUID(), user.id, name.trim(), description?.trim() || null,
+        JSON.stringify(Array.isArray(groups) ? groups : []), timestamp, timestamp,
+      )!
 
-      if (Array.isArray(countries) && countries.length > 0) {
-        await client.query(
-          `INSERT INTO list_countries (list_id, country_code, country_name, notes, color, group_id)
-           SELECT $1, x.country_code, x.country_name, NULLIF(x.notes, ''), NULLIF(x.color, ''), NULLIF(x.group_id, '')
-             FROM jsonb_to_recordset($2::jsonb)
-                  AS x(country_code text, country_name text, notes text, color text, group_id text)
-            WHERE x.country_code IS NOT NULL AND x.country_name IS NOT NULL
+      if (Array.isArray(countries)) {
+        const insert = db.prepare(
+          `INSERT INTO list_countries (id, list_id, country_code, country_name, notes, color, group_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (list_id, country_code) DO NOTHING`,
-          [list.id, JSON.stringify(countries)],
         )
+        for (const c of countries as NewCountry[]) {
+          if (!c?.country_code || !c?.country_name) continue
+          insert.run(
+            randomUUID(), list.id as string, c.country_code, c.country_name,
+            c.notes || null, c.color || null, c.group_id || null, timestamp, timestamp,
+          )
+        }
       }
+      return list
+    })
 
-      await client.query('COMMIT')
-      return NextResponse.json({ list }, { status: 201 })
+    try {
+      return NextResponse.json({ list: toList(createList()) }, { status: 201 })
     } catch (error) {
-      await client.query('ROLLBACK')
       console.error('Error creating list:', error)
       return NextResponse.json({ error: 'Failed to create list' }, { status: 500 })
-    } finally {
-      client.release()
     }
   } catch (error) {
     console.error('Error in POST /api/lists:', error)

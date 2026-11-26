@@ -1,12 +1,12 @@
 import { MetadataRoute } from 'next'
-import { query } from '@/lib/db'
+import { all } from '@/lib/db'
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://mycountrylist.com'
 
-// Render on request: the database isn't reachable during `next build` in Docker.
+// Render on request so it always reflects the current lists (no DB at build time).
 export const dynamic = 'force-dynamic'
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+export default function sitemap(): MetadataRoute.Sitemap {
   const entries: MetadataRoute.Sitemap = [
     {
       url: BASE_URL,
@@ -22,9 +22,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Add all public + discoverable lists
   try {
-    const lists = await query<{ id: string; updated_at: Date }>(
+    const lists = all<{ id: string; updated_at: string }>(
       `SELECT id, updated_at FROM country_lists
-        WHERE is_public AND is_discoverable
+        WHERE is_public = 1 AND is_discoverable = 1
         ORDER BY updated_at DESC
         LIMIT 1000`,
     )

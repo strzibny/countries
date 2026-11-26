@@ -18,3 +18,7 @@ npm-debug.log*
 
 # claude
 .claude/settings.local.json
+
+# local SQLite databases and data exports (contain user data)
+/.data/
+/storage/

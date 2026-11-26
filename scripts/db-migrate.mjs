@@ -1,55 +1,52 @@
 // Applies db/migrations/*.sql in order, once each. Safe to run on every deploy:
-// a Postgres advisory lock stops two containers from migrating at the same time.
+// BEGIN IMMEDIATE takes SQLite's write lock, so if two containers start at the
+// same time during a deploy, the second waits and then finds nothing to do.
 //
-//   DATABASE_URL=postgres://... node scripts/db-migrate.mjs
+//   DATABASE_PATH=storage/development.sqlite3 node scripts/db-migrate.mjs
 
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import pg from 'pg'
+import Database from 'better-sqlite3'
 
 const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations')
-const LOCK_ID = 727_001 // arbitrary, app-specific
+const dbPath = process.env.DATABASE_PATH || 'storage/development.sqlite3'
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is not set')
-  process.exit(1)
-}
+mkdirSync(path.dirname(dbPath), { recursive: true })
+const db = new Database(dbPath)
+db.pragma('journal_mode = WAL')
+db.pragma('busy_timeout = 10000')
+db.pragma('foreign_keys = ON')
 
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL })
-await client.connect()
+db.exec(`
+  CREATE TABLE IF NOT EXISTS schema_migrations (
+    version    TEXT PRIMARY KEY,
+    applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  ) STRICT
+`)
+
+const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
+let count = 0
 
 try {
-  await client.query('SELECT pg_advisory_lock($1)', [LOCK_ID])
-  await client.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version    text PRIMARY KEY,
-      applied_at timestamptz NOT NULL DEFAULT now()
-    )
-  `)
-
-  const { rows } = await client.query('SELECT version FROM schema_migrations')
-  const applied = new Set(rows.map((r) => r.version))
-  const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort()
-
-  let count = 0
+  db.exec('BEGIN IMMEDIATE')
+  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').pluck().all())
   for (const file of files) {
     if (applied.has(file)) continue
-    const sql = await readFile(path.join(MIGRATIONS_DIR, file), 'utf8')
     console.log(`Applying ${file}`)
-    await client.query('BEGIN')
-    try {
-      await client.query(sql)
-      await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [file])
-      await client.query('COMMIT')
-      count++
-    } catch (err) {
-      await client.query('ROLLBACK')
-      throw new Error(`Migration ${file} failed: ${err.message}`)
-    }
+    db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'))
+    db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(file)
+    count++
   }
-  console.log(count ? `Applied ${count} migration(s)` : 'Database is up to date')
+  db.exec('COMMIT')
+} catch (err) {
+  if (db.inTransaction) db.exec('ROLLBACK')
+  console.error(`Migration failed, nothing was applied: ${err.message}`)
+  process.exitCode = 1
 } finally {
-  await client.query('SELECT pg_advisory_unlock($1)', [LOCK_ID]).catch(() => {})
-  await client.end()
+  db.close()
+}
+
+if (!process.exitCode) {
+  console.log(count ? `Applied ${count} migration(s) to ${dbPath}` : `${dbPath} is up to date`)
 }

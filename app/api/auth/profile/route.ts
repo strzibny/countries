@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { queryOne } from '@/lib/db'
+import { get, now } from '@/lib/db'
 import { getCurrentUser } from '@/lib/session'
 
 const PROFILE_COLUMNS = 'id, email, full_name, avatar_url, created_at, updated_at'
@@ -11,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const profile = await queryOne(`SELECT ${PROFILE_COLUMNS} FROM profiles WHERE id = $1`, [user.id])
+  const profile = get(`SELECT ${PROFILE_COLUMNS} FROM profiles WHERE id = ?`, user.id)
   if (!profile) {
     return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
   }
@@ -29,13 +29,16 @@ export async function PATCH(request: NextRequest) {
   const { full_name, avatar_url } = await request.json()
 
   try {
-    const profile = await queryOne(
+    const profile = get(
       `UPDATE profiles
-          SET full_name  = CASE WHEN $2::boolean THEN $3 ELSE full_name END,
-              avatar_url = CASE WHEN $4::boolean THEN $5 ELSE avatar_url END
-        WHERE id = $1
+          SET full_name  = CASE WHEN ? THEN ? ELSE full_name END,
+              avatar_url = CASE WHEN ? THEN ? ELSE avatar_url END,
+              updated_at = ?
+        WHERE id = ?
         RETURNING ${PROFILE_COLUMNS}`,
-      [user.id, full_name !== undefined, full_name ?? '', avatar_url !== undefined, avatar_url ?? null],
+      full_name !== undefined ? 1 : 0, String(full_name ?? ''),
+      avatar_url !== undefined ? 1 : 0, avatar_url ?? null,
+      now(), user.id,
     )
     return NextResponse.json({ profile })
   } catch (error) {

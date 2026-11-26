@@ -1,13 +1,18 @@
 import { betterAuth } from 'better-auth'
 import { nextCookies } from 'better-auth/next-js'
-import { pool } from '@/lib/db'
+import { db } from '@/lib/db'
 
 // Table and column names match db/migrations/001_initial.sql. `profiles` is the
 // user table, so ids migrated from Supabase keep working as foreign keys.
+// With SQLite, Better Auth stores dates as ISO strings and booleans as 0/1.
 export const auth = betterAuth({
-  database: pool,
+  database: db,
   baseURL: process.env.BETTER_AUTH_URL,
-  secret: process.env.BETTER_AUTH_SECRET,
+  // `next build` loads this module but never serves requests; a placeholder keeps
+  // Better Auth from erroring there. At runtime the real secret is required.
+  secret:
+    process.env.BETTER_AUTH_SECRET ??
+    (process.env.NEXT_PHASE === 'phase-production-build' ? 'build-time-placeholder-never-used-at-runtime' : undefined),
 
   socialProviders: {
     google: {
@@ -51,8 +56,8 @@ export const auth = betterAuth({
       createdAt: 'created_at',
       updatedAt: 'updated_at',
     },
-    // Migrated users whose Google identity could not be copied get linked
-    // to their existing profile by (Google-verified) email on first sign-in.
+    // Migrated users whose Google id could not be copied get linked to their
+    // existing profile by (Google-verified) email on first sign-in.
     accountLinking: {
       enabled: true,
       trustedProviders: ['google'],

@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { pgErrorCode, query, queryOne } from '@/lib/db'
+import { all, get, isUniqueViolation, now } from '@/lib/db'
 import { userOwnsList } from '@/lib/lists'
 import { getCurrentUser } from '@/lib/session'
 
@@ -13,11 +14,11 @@ export async function GET(request: Request, { params }: Params) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    if (!(await userOwnsList(id, user.id))) {
+    if (!userOwnsList(id, user.id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    const countries = await query('SELECT * FROM list_countries WHERE list_id = $1 ORDER BY created_at', [id])
+    const countries = all('SELECT * FROM list_countries WHERE list_id = ? ORDER BY created_at', id)
 
     return NextResponse.json({ countries })
   } catch (error) {
@@ -34,7 +35,7 @@ export async function POST(request: Request, { params }: Params) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    if (!(await userOwnsList(id, user.id))) {
+    if (!userOwnsList(id, user.id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
@@ -45,15 +46,17 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     try {
-      const country = await queryOne(
-        `INSERT INTO list_countries (list_id, country_code, country_name, notes, color, group_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
+      const timestamp = now()
+      const country = get(
+        `INSERT INTO list_countries (id, list_id, country_code, country_name, notes, color, group_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
-        [id, country_code, country_name, notes || null, color || null, group_id || null],
+        randomUUID(), id, String(country_code), String(country_name),
+        notes || null, color || null, group_id || null, timestamp, timestamp,
       )
       return NextResponse.json({ country }, { status: 201 })
     } catch (error) {
-      if (pgErrorCode(error) === '23505') {
+      if (isUniqueViolation(error)) {
         return NextResponse.json({ error: 'Country already in list' }, { status: 409 })
       }
       console.error('Error adding country:', error)

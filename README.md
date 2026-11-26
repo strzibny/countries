@@ -5,60 +5,81 @@ Pick countries on a 3D globe, organise them into lists and groups, and share lis
 | Layer | Technology |
 |-------|------------|
 | Framework | Next.js 16 (App Router) |
-| Database | PostgreSQL 17 (`pg`, plain SQL) |
+| Database | SQLite (`better-sqlite3`, plain SQL, WAL mode) |
 | Auth | Better Auth, Google sign-in |
 | UI | Shadcn UI + Tailwind CSS v4 |
-| Deploy | Kamal 2 (Docker + kamal-proxy, Postgres as an accessory) |
+| Deploy | Kamal 2 (Docker + kamal-proxy), single server, DB on a Docker volume |
 
 ## Local development
 
 ```bash
-docker compose up -d          # Postgres on localhost:5432
-cp .env.example .env          # then fill in BETTER_AUTH_SECRET and Google credentials
+cp .env.example .env          # fill in BETTER_AUTH_SECRET and Google credentials
 npm install
-npm run db:migrate            # apply db/migrations/*.sql
+npm run db:migrate            # creates storage/development.sqlite3
 npm run dev
 ```
 
 Google OAuth client: add `http://localhost:3000/api/auth/callback/google` as an
 authorized redirect URI (and `https://mycountrylist.com/api/auth/callback/google` for production).
 
+Inspect the DB: `sqlite3 storage/development.sqlite3`.
+
 ## Database
 
 - Schema lives in `db/migrations/NNN_name.sql`. Add a new numbered file for every change;
   never edit one that has been deployed.
 - `scripts/db-migrate.mjs` applies pending files. Containers run it on boot, so deploys migrate automatically.
+- Conventions: UUID text ids, ISO-8601 UTC text timestamps, 0/1 booleans, JSON as text.
+  Routes convert rows back to booleans/arrays (`toList()` in `lib/lists.ts`).
+  Set `updated_at` explicitly in every `UPDATE`.
 - `profiles` is Better Auth's user table (column mapping in `lib/auth.ts`).
 - There is no row-level security: every API route checks ownership itself
   (`getCurrentUser()` from `lib/session.ts`, `userOwnsList()` from `lib/lists.ts`).
 
 ## Deploying with Kamal
 
-1. Fill in the `<PLACEHOLDERS>` in `config/deploy.yml` (server IP, registry user).
-2. Export the secrets referenced in `.kamal/secrets`:
-   `KAMAL_REGISTRY_PASSWORD`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-3. First time: `kamal setup` (installs Docker, boots Postgres and the app, gets a TLS cert).
+1. Server: `178.104.25.112` (Ubuntu, amd64). It also hosts other apps behind the same
+   kamal-proxy, so never run `kamal proxy reboot`/`remove` without checking them.
+2. Secrets: create the gitignored `.env.production` with `BETTER_AUTH_SECRET` (production-only),
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. `.kamal/secrets` reads from it (`kamal secrets print` to check).
+3. **Commit first**: Kamal builds the image from the latest git commit, not your working tree.
+4. First time: `kamal setup` (installs Docker, starts kamal-proxy and the app).
    After that: `kamal deploy`.
 
-Handy aliases: `kamal logs`, `kamal console`, `kamal dbc` (psql).
+No registry account is needed: Kamal pushes the image through a local registry over SSH.
+TLS certificates are issued by Let's Encrypt on the first HTTPS request, once DNS points at the VPS.
+
+The database is `/app/storage/production.sqlite3` on the `mycountrylist_storage` Docker volume.
+This is a single-server setup: don't add a second web host without moving off SQLite.
+
+Aliases: `kamal logs`, `kamal console` (bash in the app container), `kamal db` (sqlite3 shell).
+
+### Cutover from Vercel
+
+1. A day ahead: lower the TTL of the `mycountrylist.com` A record at Forpsi to 300s
+   (`www` is a CNAME to it, so it follows).
+2. Google Cloud Console: add `https://mycountrylist.com/api/auth/callback/google` as a redirect URI.
+3. `kamal setup` — the app boots with an empty database.
+4. Re-export from Supabase and import (see below) so no recent edits are lost.
+5. Point the A record at the VPS. Check sign-in, lists, and `https://www.mycountrylist.com` -> apex.
+6. After a quiet week: remove the Supabase redirect URI, pause Supabase, delete the Vercel project.
 
 ## Migrating data from Supabase (one-off)
 
-`scripts/migrate-from-supabase.mjs` copies users, Google identities, lists and countries,
-keeping every id. Sessions are not copied, so everyone signs in with Google once.
-
 ```bash
-# 1. Tunnel to the production Postgres (bound to the server's loopback)
-ssh -N -L 5433:127.0.0.1:5432 root@<SERVER_IP> &
+# 1. Export everything (users, Google identities, lists, countries) to .data/ (gitignored)
+npm run data:export
 
-# 2. Rehearse: runs in a transaction, prints counts, rolls back
-SUPABASE_DB_URL='postgres://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
-DATABASE_URL='postgres://mycountrylist:<pw>@localhost:5433/mycountrylist' \
-node scripts/migrate-from-supabase.mjs --dry-run
+# 2a. Local: import into storage/development.sqlite3 (--dry-run to rehearse, --replace to redo)
+npm run db:migrate
+npm run data:import -- --dry-run
+npm run data:import
 
-# 3. For real (add --replace to wipe and re-import after an earlier run)
-... node scripts/migrate-from-supabase.mjs
+# 2b. Production, after `kamal setup`: pipe the export into the running container
+# (single quotes: the container lookup must run on the server, not locally)
+ssh root@<SERVER_IP> 'docker exec -i $(docker ps -qf label=service=mycountrylist -f label=role=web | head -1) \
+  node scripts/import-supabase-export.mjs -' < .data/supabase-export.json
 ```
 
-Optionally set `SUPABASE_CA_CERT=/path/to/prod-ca-2021.crt` (Supabase dashboard → Database
-settings → SSL) to verify Supabase's TLS certificate.
+All ids are preserved. Sessions are not copied, so everyone signs in with Google once.
+Delete `.data/supabase-export.json` once the migration is done (it contains users' emails).

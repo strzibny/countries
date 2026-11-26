@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { isUuid, query, queryOne } from '@/lib/db'
+import { all, get, isUuid, now, run, type Param } from '@/lib/db'
+import { toList, type ListRow } from '@/lib/lists'
 import { getCurrentUser } from '@/lib/session'
 
 type Params = { params: Promise<{ id: string }> }
@@ -16,14 +17,14 @@ export async function GET(request: Request, { params }: Params) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    const list = await queryOne('SELECT * FROM country_lists WHERE id = $1 AND user_id = $2', [id, user.id])
+    const list = get<ListRow>('SELECT * FROM country_lists WHERE id = ? AND user_id = ?', id, user.id)
     if (!list) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    const countries = await query('SELECT * FROM list_countries WHERE list_id = $1 ORDER BY created_at', [id])
+    const countries = all('SELECT * FROM list_countries WHERE list_id = ? ORDER BY created_at', id)
 
-    return NextResponse.json({ list: { ...list, countries } })
+    return NextResponse.json({ list: { ...toList(list), countries } })
   } catch (error) {
     console.error('Error in GET /api/lists/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -45,16 +46,16 @@ export async function PATCH(request: Request, { params }: Params) {
     const body = await request.json()
     const { name, description, groups, is_public, is_discoverable } = body
 
-    const current = await queryOne<{ is_public: boolean }>(
-      'SELECT is_public FROM country_lists WHERE id = $1 AND user_id = $2',
-      [id, user.id],
+    const current = get<{ is_public: number }>(
+      'SELECT is_public FROM country_lists WHERE id = ? AND user_id = ?',
+      id, user.id,
     )
     if (!current) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
     // Discoverable requires the list to be (or become) public
-    if (is_discoverable === true && is_public !== true && !current.is_public) {
+    if (is_discoverable === true && is_public !== true && current.is_public !== 1) {
       return NextResponse.json(
         { error: 'List must be public before it can be discoverable' },
         { status: 400 },
@@ -62,37 +63,35 @@ export async function PATCH(request: Request, { params }: Params) {
     }
 
     const sets: string[] = []
-    const values: unknown[] = []
-    const set = (column: string, value: unknown, cast = '') => {
+    const values: Param[] = []
+    const set = (column: string, value: Param) => {
+      sets.push(`${column} = ?`)
       values.push(value)
-      sets.push(`${column} = $${values.length}${cast}`)
     }
 
     if (name !== undefined) set('name', String(name).trim())
     if (description !== undefined) set('description', description?.trim() || null)
-    if (groups !== undefined) set('groups', JSON.stringify(Array.isArray(groups) ? groups : []), '::jsonb')
-    if (is_public !== undefined) set('is_public', Boolean(is_public))
+    if (groups !== undefined) set('groups', JSON.stringify(Array.isArray(groups) ? groups : []))
+    if (is_public !== undefined) set('is_public', is_public ? 1 : 0)
     // Making a list private also makes it undiscoverable
-    if (is_public === false) set('is_discoverable', false)
-    else if (is_discoverable !== undefined) set('is_discoverable', Boolean(is_discoverable))
+    if (is_public === false) set('is_discoverable', 0)
+    else if (is_discoverable !== undefined) set('is_discoverable', is_discoverable ? 1 : 0)
 
     if (sets.length === 0) {
-      const list = await queryOne('SELECT * FROM country_lists WHERE id = $1', [id])
-      return NextResponse.json({ list })
+      const list = get<ListRow>('SELECT * FROM country_lists WHERE id = ?', id)!
+      return NextResponse.json({ list: toList(list) })
     }
 
-    values.push(id, user.id)
-    const list = await queryOne(
-      `UPDATE country_lists SET ${sets.join(', ')}
-        WHERE id = $${values.length - 1} AND user_id = $${values.length}
-        RETURNING *`,
-      values,
+    set('updated_at', now())
+    const list = get<ListRow>(
+      `UPDATE country_lists SET ${sets.join(', ')} WHERE id = ? AND user_id = ? RETURNING *`,
+      ...values, id, user.id,
     )
     if (!list) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ list })
+    return NextResponse.json({ list: toList(list) })
   } catch (error) {
     console.error('Error in PATCH /api/lists/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -107,11 +106,10 @@ export async function DELETE(request: Request, { params }: Params) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    if (!isUuid(id)) {
-      return NextResponse.json({ success: true })
-    }
 
-    await query('DELETE FROM country_lists WHERE id = $1 AND user_id = $2', [id, user.id])
+    if (isUuid(id)) {
+      run('DELETE FROM country_lists WHERE id = ? AND user_id = ?', id, user.id)
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {
