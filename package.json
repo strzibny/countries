@@ -24,6 +24,7 @@
     "better-sqlite3": "12.11.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "d3-geo": "3.1.1",
     "lucide-react": "^0.562.0",
     "next": "16.4.6",
     "next-themes": "^0.4.6",
@@ -33,11 +34,13 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
     "three": "^0.170.0",
+    "three-conic-polygon-geometry": "2.1.2",
     "three-globe": "^2.37.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/better-sqlite3": "7.6.13",
+    "@types/d3-geo": "3.1.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

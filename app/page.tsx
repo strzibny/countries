@@ -527,7 +527,7 @@ export default function Home() {
 
         {/* Instructions overlay (when no selections and not editing) */}
         {selections.length === 0 && !editingListId && isHydrated && panelView !== 'lists' && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 bg-white/90 backdrop-blur-sm rounded-lg shadow-lg px-6 py-4 text-center">
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg px-6 py-4 text-center">
             <h2 className="text-lg font-semibold text-gray-900 mb-1">
               Create your country list
             </h2>
