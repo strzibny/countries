@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { get, isUuid, now, run, type Param } from '@/lib/db'
+import { db, get, isUuid, now, run, type Param } from '@/lib/db'
 import { userOwnsList } from '@/lib/lists'
+import { hasRegions } from '@/lib/regions'
 import { getCurrentUser } from '@/lib/session'
 
 type Params = { params: Promise<{ id: string; countryId: string }> }
@@ -21,6 +22,17 @@ export async function PATCH(request: Request, { params }: Params) {
     }
 
     const { notes, color, group_id } = await request.json()
+
+    // The US and its states have a row per group; moving one between groups is a delete
+    // and an add (the client does that), since its states must follow their country row
+    if (group_id !== undefined) {
+      const row = get<{ country_code: string; group_id: string | null }>(
+        'SELECT country_code, group_id FROM list_countries WHERE id = ? AND list_id = ?', countryId, id,
+      )
+      if (row && hasRegions(row.country_code) && (group_id || null) !== row.group_id) {
+        return NextResponse.json({ error: 'Change the group by removing and adding the row' }, { status: 400 })
+      }
+    }
 
     const sets: string[] = []
     const values: Param[] = []
@@ -65,7 +77,18 @@ export async function DELETE(request: Request, { params }: Params) {
     }
 
     if (isUuid(countryId)) {
-      run('DELETE FROM list_countries WHERE id = ? AND list_id = ?', countryId, id)
+      // Removing a country also removes its regions in the same group (e.g. the US in "Visited" and its states there)
+      db.transaction(() => {
+        const row = get<{ country_code: string; region_code: string | null; group_id: string | null }>(
+          'SELECT country_code, region_code, group_id FROM list_countries WHERE id = ? AND list_id = ?', countryId, id,
+        )
+        if (!row) return
+        if (!row.region_code) {
+          run('DELETE FROM list_countries WHERE list_id = ? AND country_code = ? AND region_code IS NOT NULL AND group_id IS ?',
+            id, row.country_code, row.group_id)
+        }
+        run('DELETE FROM list_countries WHERE id = ? AND list_id = ?', countryId, id)
+      })()
     }
 
     return NextResponse.json({ success: true })

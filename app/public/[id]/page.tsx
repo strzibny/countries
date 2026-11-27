@@ -8,6 +8,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { CountryGroup, DEFAULT_COLOR } from '@/types/database'
+import { countCountries, regionNoun, rowKey, selectionKey } from '@/lib/regions'
+import { filterByGroup, globeColors, sectionOf } from '@/lib/selections'
 import { Globe, ChevronRight, X, User, Info, List, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import {
@@ -29,6 +31,7 @@ import { useAuth } from '@/hooks/use-auth'
 interface ListCountry {
   id: string
   country_code: string
+  region_code: string | null
   country_name: string
   notes: string | null
   color: string | null
@@ -109,22 +112,17 @@ export default function PublicListPage() {
   }
 
   const filteredCountries = activeGroup
-    ? list.countries.filter(c => c.group_id === activeGroup)
+    ? filterByGroup(list.countries, activeGroup)
     : list.countries
 
-  const selectedCountries = filteredCountries.map(c => c.country_code)
-  const countryColors = filteredCountries.reduce((acc, c) => {
-    acc[c.country_code] = c.color || DEFAULT_COLOR
-    return acc
-  }, {} as Record<string, string>)
+  const selectedCountries = [...new Set(filteredCountries.map(selectionKey))]
+  const countryColors = globeColors(filteredCountries)
 
-  // Group countries by color for display
-  const countriesByColor = list.countries.reduce((acc, c) => {
-    const color = c.color || DEFAULT_COLOR
-    if (!acc[color]) acc[color] = []
-    acc[color].push(c)
-    return acc
-  }, {} as Record<string, ListCountry[]>)
+  // Sections by color; a country with regions (US) appears under each of its regions'
+  // colors, with just those regions nested under it
+  const colorOf = (c: ListCountry) => c.color || DEFAULT_COLOR
+  const countriesByColor = [...new Set(list.countries.map(colorOf))].map(color =>
+    [color, sectionOf(list.countries, c => colorOf(c) === color)] as const)
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-gray-950">
@@ -237,7 +235,7 @@ export default function PublicListPage() {
             <div className="text-left flex-1">
               <p className="font-medium text-gray-900 truncate">{list.name}</p>
               <p className="text-xs text-gray-500">
-                {list.countries.length} {list.countries.length === 1 ? 'country' : 'countries'} • by {list.owner_name}
+                {countCountries(list.countries)} {countCountries(list.countries) === 1 ? 'country' : 'countries'} • by {list.owner_name}
               </p>
             </div>
             <ChevronRight className="h-5 w-5 text-gray-400 flex-shrink-0" />
@@ -268,25 +266,46 @@ export default function PublicListPage() {
 
             <ScrollArea className="flex-1">
               <div className="p-4 space-y-4">
-                {Object.entries(countriesByColor).map(([color, countries]) => (
+                {countriesByColor.map(([color, countries]) => (
                   <div key={color}>
                     <div className="flex items-center gap-2 mb-2" style={{ borderLeft: `4px solid ${color}`, paddingLeft: '8px' }}>
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
                       <span className="text-sm font-medium text-gray-700">{countries.length} countries</span>
                     </div>
-                    {countries.map((country) => (
+                    {countries.map(({ row: country, regions }) => (
                       <div
-                        key={country.country_code}
+                        key={rowKey(country)}
                         className="bg-gray-50 rounded-lg p-3 ml-3 mb-2"
-                        style={{ borderLeft: `4px solid ${color}` }}
+                        style={{ borderLeft: `4px solid ${colorOf(country)}` }}
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
                           <span className="font-medium text-gray-900 text-sm">{country.country_name}</span>
+                          {country.region_code && (
+                            <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{country.region_code}</span>
+                          )}
+                          {regions.length > 0 && (
+                            <span className="text-xs text-gray-400">{regionNoun(country.country_code, regions.length)}</span>
+                          )}
                         </div>
                         {country.notes && (
                           <p className="text-sm text-gray-600 mt-1">{country.notes}</p>
                         )}
+                        {regions.map((region) => (
+                          <div
+                            key={rowKey(region)}
+                            className="bg-white rounded-md p-2 mt-1.5"
+                            style={{ borderLeft: `4px solid ${colorOf(region)}` }}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{region.region_code!.split('-')[1]}</span>
+                              <span className="font-medium text-gray-900 text-sm">{region.country_name}</span>
+                            </div>
+                            {region.notes && (
+                              <p className="text-sm text-gray-600 mt-1">{region.notes}</p>
+                            )}
+                          </div>
+                        ))}
                       </div>
                     ))}
                   </div>

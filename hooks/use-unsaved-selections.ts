@@ -2,6 +2,11 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { UnsavedCountrySelection, CountryGroup, DEFAULT_COLOR, LEGACY_DEFAULT_COLOR } from '@/types/database'
+import { rowKey } from '@/lib/regions'
+import {
+  addSelection, ensureRegionParents, hasSelection, removeGroupSelections, removeSelection, setSelectionGroup, updateSelection,
+  type SelectionTarget,
+} from '@/lib/selections'
 
 const STORAGE_KEY = 'unsaved_country_selections'
 const GROUPS_STORAGE_KEY = 'unsaved_country_groups'
@@ -18,7 +23,8 @@ export function useUnsavedSelections() {
       if (storedSelections) {
         const parsed: UnsavedCountrySelection[] = JSON.parse(storedSelections)
         // Selections stored before the default color changed
-        setSelections(parsed.map(s => !s.group_id && s.color === LEGACY_DEFAULT_COLOR ? { ...s, color: DEFAULT_COLOR } : s))
+        // and states stored before they were picked per group (each needs its country in its group)
+        setSelections(ensureRegionParents(parsed.map(s => !s.group_id && s.color === LEGACY_DEFAULT_COLOR ? { ...s, color: DEFAULT_COLOR } : s)))
       }
       const storedGroups = localStorage.getItem(GROUPS_STORAGE_KEY)
       if (storedGroups) {
@@ -79,66 +85,32 @@ export function useUnsavedSelections() {
 
   const removeGroup = useCallback((groupId: string) => {
     setGroups(prev => prev.filter(g => g.id !== groupId))
-    // Remove all countries in this group
-    setSelections(prev => prev.filter(c => c.group_id !== groupId))
+    // Remove all countries in this group (a removed country takes its regions along)
+    setSelections(prev => removeGroupSelections(prev, groupId))
   }, [])
 
-  // Country management
+  // Selection management. Keys are rowKey()s: 'FR', 'US@<group>', 'US-TX@<group>' (see lib/regions.ts)
+  const addTarget = useCallback((target: SelectionTarget, groupId: string | null = null) => {
+    const group = groupId ? groups.find(g => g.id === groupId) ?? null : null
+    setSelections(prev => addSelection(prev, target, group))
+  }, [groups])
+
   const addCountry = useCallback((countryCode: string, countryName: string, groupId: string | null = null) => {
-    setSelections(prev => {
-      if (prev.some(c => c.country_code === countryCode)) {
-        return prev
-      }
-      const group = groupId ? groups.find(g => g.id === groupId) : null
-      return [...prev, {
-        country_code: countryCode,
-        country_name: countryName,
-        notes: '',
-        color: group?.color || DEFAULT_COLOR,
-        group_id: groupId,
-      }]
-    })
-  }, [groups])
+    addTarget({ countryCode, countryName }, groupId)
+  }, [addTarget])
 
-  const removeCountry = useCallback((countryCode: string) => {
-    setSelections(prev => prev.filter(c => c.country_code !== countryCode))
+  /** Removing a country also removes its regions in the same group. */
+  const removeCountry = useCallback((key: string) => {
+    setSelections(prev => removeSelection(prev, key))
   }, [])
 
-  const updateNotes = useCallback((countryCode: string, notes: string) => {
-    setSelections(prev =>
-      prev.map(c =>
-        c.country_code === countryCode ? { ...c, notes } : c
-      )
-    )
+  const updateNotes = useCallback((key: string, notes: string) => {
+    setSelections(prev => updateSelection(prev, key, { notes }))
   }, [])
 
-  const updateCountryGroup = useCallback((countryCode: string, groupId: string | null) => {
-    setSelections(prev =>
-      prev.map(c => {
-        if (c.country_code === countryCode) {
-          const group = groupId ? groups.find(g => g.id === groupId) : null
-          return { ...c, group_id: groupId, color: group?.color || DEFAULT_COLOR }
-        }
-        return c
-      })
-    )
-  }, [groups])
-
-  const toggleCountry = useCallback((countryCode: string, countryName: string, groupId: string | null = null) => {
-    setSelections(prev => {
-      const exists = prev.some(c => c.country_code === countryCode)
-      if (exists) {
-        return prev.filter(c => c.country_code !== countryCode)
-      }
-      const group = groupId ? groups.find(g => g.id === groupId) : null
-      return [...prev, {
-        country_code: countryCode,
-        country_name: countryName,
-        notes: '',
-        color: group?.color || DEFAULT_COLOR,
-        group_id: groupId,
-      }]
-    })
+  const updateCountryGroup = useCallback((key: string, groupId: string | null) => {
+    const group = groupId ? groups.find(g => g.id === groupId) ?? null : null
+    setSelections(prev => setSelectionGroup(prev, key, group))
   }, [groups])
 
   const clearSelections = useCallback(() => {
@@ -152,12 +124,10 @@ export function useUnsavedSelections() {
     }
   }, [])
 
-  const isSelected = useCallback((countryCode: string) => {
-    return selections.some(c => c.country_code === countryCode)
-  }, [selections])
+  const isSelected = useCallback((key: string) => hasSelection(selections, key), [selections])
 
-  const getCountryGroup = useCallback((countryCode: string) => {
-    const selection = selections.find(c => c.country_code === countryCode)
+  const getCountryGroup = useCallback((key: string) => {
+    const selection = selections.find(c => rowKey(c) === key)
     if (!selection?.group_id) return null
     return groups.find(g => g.id === selection.group_id) || null
   }, [selections, groups])
@@ -168,11 +138,11 @@ export function useUnsavedSelections() {
     addGroup,
     updateGroup,
     removeGroup,
+    addTarget,
     addCountry,
     removeCountry,
     updateNotes,
     updateCountryGroup,
-    toggleCountry,
     clearSelections,
     isSelected,
     getCountryGroup,

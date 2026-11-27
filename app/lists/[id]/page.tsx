@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { CountryListWithCountries, ListCountry } from '@/types/database'
+import { countCountries } from '@/lib/regions'
 
 function getFlagEmoji(countryCode: string): string {
   if (!countryCode || countryCode.length !== 2) return ''
@@ -92,10 +93,17 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
 
       if (!response.ok) throw new Error('Failed to remove country')
 
-      setList(prev => prev ? {
-        ...prev,
-        countries: prev.countries.filter(c => c.id !== countryId),
-      } : null)
+      // Removing a country also removes its regions in the same group (the API does the same)
+      setList(prev => {
+        if (!prev) return null
+        const removed = prev.countries.find(c => c.id === countryId)
+        return {
+          ...prev,
+          countries: prev.countries.filter(c =>
+            c.id !== countryId && !(removed && !removed.region_code && c.region_code && c.country_code === removed.country_code
+              && (c.group_id ?? null) === (removed.group_id ?? null))),
+        }
+      })
 
       toast({
         title: 'Country removed',
@@ -139,7 +147,7 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
               <p className="text-gray-500 mt-1">{list.description}</p>
             )}
             <p className="text-sm text-gray-400 mt-2">
-              {list.countries.length} {list.countries.length === 1 ? 'country' : 'countries'}
+              {countCountries(list.countries)} {countCountries(list.countries) === 1 ? 'country' : 'countries'}
             </p>
           </div>
         </div>
@@ -174,7 +182,7 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
                     <span className="text-2xl">{getFlagEmoji(country.country_code)}</span>
                     <div>
                       <CardTitle className="text-base">{country.country_name}</CardTitle>
-                      <p className="text-xs text-gray-400">{country.country_code}</p>
+                      <p className="text-xs text-gray-400">{country.region_code ?? country.country_code}</p>
                     </div>
                   </div>
                   <Button

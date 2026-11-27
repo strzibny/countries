@@ -23,9 +23,11 @@ export interface ListCountry {
   id: string
   list_id: string
   country_code: string
+  region_code: string | null  // ISO 3166-2 ('US-TX') for a region row; country_name then holds the region's name
   country_name: string
   notes: string | null
   color: string | null
+  group_id: string | null
   created_at: string
   updated_at: string
 }
@@ -67,6 +69,7 @@ export interface CountryGroup {
 // Types for unsaved local state (before user authenticates)
 export interface UnsavedCountrySelection {
   country_code: string
+  region_code?: string | null
   country_name: string
   notes: string
   color: string

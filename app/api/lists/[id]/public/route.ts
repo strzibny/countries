@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
 
     const countries = all(
-      `SELECT id, country_code, country_name, notes, color, group_id
+      `SELECT id, country_code, region_code, country_name, notes, color, group_id
          FROM list_countries WHERE list_id = ? ORDER BY created_at`,
       id,
     )

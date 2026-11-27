@@ -8,6 +8,7 @@ export interface GeoProperties {
   ISO_A2_EH?: string
   ADMIN?: string
   NAME?: string
+  ISO_3166_2?: string // region features (us-states.geojson)
 }
 
 export interface GeoFeature {
@@ -40,7 +41,7 @@ export function getCountryName(properties: GeoProperties | undefined): string {
 // ---------------------------------------------------------------- coordinates
 // lng/lat <-> cartesian, y up (same convention three-globe used).
 
-function toCartesian(lng: number, lat: number, r: number): [number, number, number] {
+export function toCartesian(lng: number, lat: number, r: number): [number, number, number] {
   const phi = ((90 - lat) * Math.PI) / 180
   const theta = ((90 - lng) * Math.PI) / 180
   return [r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta)]
@@ -136,9 +137,10 @@ function triangulatePolygon(THREE: any, polygon: number[][][]): number[] {
 // ---------------------------------------------------------------- meshes
 
 interface CountryEntry {
-  key: string           // ISO A2 code (unique); features without a code get a synthetic key
-  code: string
-  name: string
+  key: string           // ISO A2 code, or ISO 3166-2 for a region ('US-TX'); features without a code get a synthetic key
+  code: string          // country code; a region's is its country's
+  name: string          // country name
+  region: { code: string; name: string } | null
   feature: GeoFeature
   bounds: [[number, number], [number, number]]
   start: number         // first vertex of this country in the merged land geometry
@@ -150,9 +152,14 @@ export interface CountryMeshes {
   land: any
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   borders: any
+  /** Borders between regions of the same country (e.g. US states); hidden unless needed. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  regionBorders: any
   entries: CountryEntry[]
-  codes(): IterableIterator<string>
-  /** Fill a country with one color; hover lightens it. */
+  /** Entry keys making up a target: a key itself, or all regions of a country code drawn as regions. */
+  keysFor(target: string): string[]
+  entry(key: string): CountryEntry | undefined
+  /** Fill an entry with one color; hover lightens it. */
   setColor(key: string, hex: string, hover?: boolean): void
   commitColors(): void
   dispose(): void
@@ -160,11 +167,33 @@ export interface CountryMeshes {
 
 const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+const polygonsOf = (feature: GeoFeature) => (feature.geometry.type === 'Polygon'
+  ? [feature.geometry.coordinates]
+  : feature.geometry.coordinates) as number[][][][]
+
+/** Segment a-b as line points on the sphere, split every ~1° along straight lng/lat
+ *  lines, the same path the fill edges follow (e.g. the 49th parallel). */
+function pushSegment(out: number[], a: number[], b: number[], r: number) {
+  const [ax, ay] = a, [bx, by] = b
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))))
+  for (let k = 0; k < steps; k++) {
+    const t0 = k / steps, t1 = (k + 1) / steps
+    out.push(
+      ...toCartesian(ax + (bx - ax) * t0, ay + (by - ay) * t0, r),
+      ...toCartesian(ax + (bx - ax) * t1, ay + (by - ay) * t1, r),
+    )
+  }
+}
+
 /**
  * Build all countries as ONE merged mesh (per-vertex colors) and all borders as ONE
  * line mesh. Work is chunked so building doesn't freeze the page.
+ *
+ * `regions` maps a country code to its regions' GeoJSON (e.g. US -> states). Such a
+ * country is filled from its regions, one entry per region keyed by ISO 3166-2, so a
+ * single state can be colored; its outline still comes from the country feature.
  */
-export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
+export async function buildCountryMeshes(geo: GeoJSON, regions: Record<string, GeoJSON> = {}): Promise<CountryMeshes> {
   const THREE = await import('three')
 
   const R = GLOBE.radius
@@ -172,53 +201,76 @@ export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
 
   const positionChunks: Float32Array[] = []
   const borderPoints: number[] = []
+  const regionBorderPoints: number[] = []
   const entries: CountryEntry[] = []
   const usedKeys = new Set<string>()
   let vertexCount = 0
   let sliceStart = performance.now()
 
-  for (const feature of geo.features) {
-    const code = getCountryCode(feature.properties)
-    const name = getCountryName(feature.properties)
-    let key = code && code !== '-99' ? code : `-99:${name}`
-    if (usedKeys.has(key)) key = `${key}:${entries.length}`
-    usedKeys.add(key)
-
-    const polygons = (feature.geometry.type === 'Polygon'
-      ? [feature.geometry.coordinates]
-      : feature.geometry.coordinates) as number[][][][]
-
+  function addFill(feature: GeoFeature) {
     const start = vertexCount
-    for (const polygon of polygons) {
-      // Fill: exact triangles in lng/lat, vertices placed on the sphere
+    for (const polygon of polygonsOf(feature)) {
+      // Exact triangles in lng/lat, vertices placed on the sphere
       const tris = triangulatePolygon(THREE, polygon)
       const pos = new Float32Array((tris.length / 2) * 3)
       for (let i = 0, j = 0; i < tris.length; i += 2, j += 3) pos.set(toCartesian(tris[i], tris[i + 1], R), j)
       positionChunks.push(pos)
       vertexCount += pos.length / 3
+    }
+    return { start, count: vertexCount - start }
+  }
 
-      // Borders: every ring as line segments, split every ~1° along straight lng/lat
-      // lines, the same path the fill edges follow (e.g. the 49th parallel)
+  for (const feature of geo.features) {
+    const code = getCountryCode(feature.properties)
+    const name = getCountryName(feature.properties)
+
+    for (const polygon of polygonsOf(feature)) {
       for (const ring of polygon) {
-        for (let i = 0; i < ring.length - 1; i++) {
-          const [ax, ay] = ring[i], [bx, by] = ring[i + 1]
-          const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))))
-          for (let k = 0; k < steps; k++) {
-            const t0 = k / steps, t1 = (k + 1) / steps
-            borderPoints.push(
-              ...toCartesian(ax + (bx - ax) * t0, ay + (by - ay) * t0, borderR),
-              ...toCartesian(ax + (bx - ax) * t1, ay + (by - ay) * t1, borderR),
-            )
-          }
-        }
+        for (let i = 0; i < ring.length - 1; i++) pushSegment(borderPoints, ring[i], ring[i + 1], borderR)
       }
     }
 
-    entries.push({
-      key, code, name, feature,
-      bounds: geoBounds(feature as never) as [[number, number], [number, number]],
-      start, count: vertexCount - start,
-    })
+    const regionGeo = regions[code]
+    if (regionGeo) {
+      // Interior borders only: segments shared by two regions. Coastlines and the
+      // national border appear once, and the country outline above already draws them.
+      const segmentUses = new Map<string, [number[], number[], number]>()
+      for (const rf of regionGeo.features) {
+        const regionCode = rf.properties.ISO_3166_2!
+        entries.push({
+          key: regionCode, code, name,
+          region: { code: regionCode, name: rf.properties.NAME || regionCode },
+          feature: rf,
+          bounds: geoBounds(rf as never) as [[number, number], [number, number]],
+          ...addFill(rf),
+        })
+        usedKeys.add(regionCode)
+        for (const polygon of polygonsOf(rf)) {
+          for (const ring of polygon) {
+            for (let i = 0; i < ring.length - 1; i++) {
+              const a = ring[i], b = ring[i + 1]
+              const [ka, kb] = [a.join(','), b.join(',')]
+              const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`
+              const seen = segmentUses.get(k)
+              if (seen) seen[2]++
+              else segmentUses.set(k, [a, b, 1])
+            }
+          }
+        }
+      }
+      for (const [a, b, uses] of segmentUses.values()) {
+        if (uses > 1) pushSegment(regionBorderPoints, a, b, borderR)
+      }
+    } else {
+      let key = code && code !== '-99' ? code : `-99:${name}`
+      if (usedKeys.has(key)) key = `${key}:${entries.length}`
+      usedKeys.add(key)
+      entries.push({
+        key, code, name, region: null, feature,
+        bounds: geoBounds(feature as never) as [[number, number], [number, number]],
+        ...addFill(feature),
+      })
+    }
 
     if (performance.now() - sliceStart > 12) {
       await yieldToBrowser()
@@ -254,14 +306,29 @@ export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
     new THREE.LineBasicMaterial({ color: GLOBE.border, transparent: true, opacity: GLOBE.borderOpacity, depthWrite: false }),
   )
 
+  const regionBorderGeometry = new THREE.BufferGeometry()
+  regionBorderGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(regionBorderPoints), 3))
+  const regionBorders = new THREE.LineSegments(
+    regionBorderGeometry,
+    new THREE.LineBasicMaterial({ color: GLOBE.border, transparent: true, opacity: GLOBE.regionBorderOpacity, depthWrite: false }),
+  )
+  regionBorders.visible = false
+
   const byKey = new Map(entries.map((e) => [e.key, e]))
+  const keysByCode = new Map<string, string[]>()
+  for (const e of entries) {
+    if (!e.region) continue
+    keysByCode.set(e.code, [...(keysByCode.get(e.code) ?? []), e.key])
+  }
   const lighten = (c: number, hover: boolean) => srgbToLinear(hover ? c + (255 - c) * GLOBE.hoverLighten : c)
 
   return {
     land,
     borders,
+    regionBorders,
     entries,
-    codes: () => byKey.keys(),
+    keysFor: (target) => (byKey.has(target) ? [target] : keysByCode.get(target) ?? []),
+    entry: (key) => byKey.get(key),
     setColor(key, hex, hover = false) {
       const e = byKey.get(key)
       if (!e) return
@@ -274,6 +341,7 @@ export async function buildCountryMeshes(geo: GeoJSON): Promise<CountryMeshes> {
     dispose() {
       landGeometry.dispose(); land.material.dispose()
       borderGeometry.dispose(); borders.material.dispose()
+      regionBorderGeometry.dispose(); regionBorders.material.dispose()
     },
   }
 }
@@ -286,7 +354,7 @@ export function countryAt(meshes: CountryMeshes, x: number, y: number, z: number
     if (lat < s || lat > n) continue
     const inLng = w <= east ? lng >= w && lng <= east : lng >= w || lng <= east // crosses the antimeridian
     if (!inLng) continue
-    if (geoContains(e.feature as never, [lng, lat])) return { key: e.key, code: e.code, name: e.name }
+    if (geoContains(e.feature as never, [lng, lat])) return { key: e.key, code: e.code, name: e.name, region: e.region }
   }
   return null
 }

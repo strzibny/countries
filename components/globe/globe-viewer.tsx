@@ -3,8 +3,14 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { Plus, Minus, RotateCcw, Pause, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { buildCountryMeshes, countryAt, type CountryMeshes, type GeoJSON } from './globe-geometry'
-import { GLOBE, colorForCountry } from './globe-theme'
+import { buildCountryMeshes, countryAt, toCartesian, type CountryMeshes, type GeoJSON } from './globe-geometry'
+import { GLOBE, colorForEntry, countriesWithSelectedRegions } from './globe-theme'
+import { REGION_COUNTRIES, regionNoun } from '@/lib/regions'
+
+/** Interior region borders (US states) show while zoomed in, or when some regions are selected. */
+function updateRegionBorders(meshes: CountryMeshes, selected: Set<string>, focus: string | null) {
+  meshes.regionBorders.visible = !!focus || countriesWithSelectedRegions(selected).size > 0
+}
 
 function isWebGLAvailable(): boolean {
   try {
@@ -20,25 +26,62 @@ interface CountryColorMap {
 }
 
 interface GlobeViewerProps {
+  /** Selection keys: country codes ('US') and region codes ('US-TX'). */
   selectedCountries: string[]
   countryColors?: CountryColorMap
   onCountryClick: (countryCode: string, countryName: string) => void
+  /** Click on a region of `focusCountry` (e.g. a US state while zoomed into the US). */
+  onRegionClick?: (regionCode: string, regionName: string, countryCode: string) => void
+  /** Country zoomed into, whose regions are picked one by one; null = world view. */
+  focusCountry?: string | null
   className?: string
   readOnly?: boolean
 }
 
-// Module-level GeoJSON cache — survives across mounts/navigations
-let geoJsonCache: GeoJSON | null = null
-let geoJsonPromise: Promise<GeoJSON> | null = null
+interface GeoData {
+  countries: GeoJSON
+  regions: Record<string, GeoJSON>
+}
 
-function fetchGeoJson(): Promise<GeoJSON> {
-  if (geoJsonCache) return Promise.resolve(geoJsonCache)
-  if (!geoJsonPromise) {
-    geoJsonPromise = fetch(GLOBE.dataUrl)
-      .then(res => res.json())
-      .then(data => { geoJsonCache = data; return data })
+// Module-level GeoJSON cache — survives across mounts/navigations
+let geoDataPromise: Promise<GeoData> | null = null
+
+function fetchGeoData(): Promise<GeoData> {
+  if (!geoDataPromise) {
+    const getJson = (url: string) => fetch(url).then(res => {
+      if (!res.ok) throw new Error(`${url}: ${res.status}`)
+      return res.json() as Promise<GeoJSON>
+    })
+    // Region data is optional: without it the country is drawn whole and can't be drilled into
+    const regions = Promise.all(Object.entries(REGION_COUNTRIES).map(([code, c]) =>
+      getJson(GLOBE.regionDataUrl(c.dataFile))
+        .then(geo => [code, geo] as const)
+        .catch(err => { console.error('Error loading region data:', err); return null }),
+    ))
+    geoDataPromise = Promise.all([getJson(GLOBE.dataUrl), regions]).then(([countries, loaded]) => ({
+      countries,
+      regions: Object.fromEntries(loaded.filter(r => r !== null)),
+    }))
+    geoDataPromise.catch(() => { geoDataPromise = null }) // retry on next mount
   }
-  return geoJsonPromise
+  return geoDataPromise
+}
+
+/** Recolor the given entries from the current selection and hover. */
+function paintEntries(
+  meshes: CountryMeshes,
+  keys: Iterable<string>,
+  selected: Set<string>,
+  colors: Record<string, string>,
+  hoverTarget: string | null,
+) {
+  const withRegions = countriesWithSelectedRegions(selected)
+  const hovered = new Set(hoverTarget ? meshes.keysFor(hoverTarget) : [])
+  for (const key of keys) {
+    const entry = meshes.entry(key)
+    if (entry) meshes.setColor(key, colorForEntry(entry, selected, colors, withRegions), hovered.has(key))
+  }
+  meshes.commitColors()
 }
 
 const DEFAULT_DISTANCE = 300
@@ -55,9 +98,9 @@ const MAX_DISTANCE = 500
  * - The scene only re-renders when something changed (rotation, camera move, hover,
  *   selection, resize).
  */
-export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryClick, className = '', readOnly = false }: GlobeViewerProps) {
+export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryClick, onRegionClick, focusCountry = null, className = '', readOnly = false }: GlobeViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [countries, setCountries] = useState<GeoJSON | null>(null)
+  const [countries, setCountries] = useState<GeoData | null>(null)
   const [isRotating, setIsRotating] = useState(true)
   const [webGLSupported, setWebGLSupported] = useState(true)
   const [isReady, setIsReady] = useState(false)
@@ -69,11 +112,17 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
   const controlsRef = useRef<any>(null)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sceneGroupRef = useRef<any>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const threeRef = useRef<any>(null)
   const meshesRef = useRef<CountryMeshes | null>(null)
   const requestRenderRef = useRef<() => void>(() => {})
-  const hoverCodeRef = useRef<string | null>(null)
+  const cameraAnimRef = useRef(0)
+  // What the pointer is over: a country code ('US' = all its regions) or an entry key ('US-TX', 'FR')
+  const hoverTargetRef = useRef<string | null>(null)
 
   const onCountryClickRef = useRef(onCountryClick)
+  const onRegionClickRef = useRef(onRegionClick)
+  const focusRef = useRef(focusCountry)
   const countryColorsRef = useRef(countryColors)
   const isRotatingRef = useRef(isRotating)
   const readOnlyRef = useRef(readOnly)
@@ -84,6 +133,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
 
   // Keep refs in sync
   useEffect(() => { onCountryClickRef.current = onCountryClick }, [onCountryClick])
+  useEffect(() => { onRegionClickRef.current = onRegionClick }, [onRegionClick])
   useEffect(() => { countryColorsRef.current = countryColors }, [countryColors])
   useEffect(() => { isRotatingRef.current = isRotating }, [isRotating])
   useEffect(() => { readOnlyRef.current = readOnly }, [readOnly])
@@ -100,7 +150,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
 
   // Load country data (module-level cache avoids re-fetching across navigations)
   useEffect(() => {
-    fetchGeoJson()
+    fetchGeoData()
       .then(data => setCountries(data))
       .catch(err => console.error('Error loading country data:', err))
   }, [])
@@ -117,6 +167,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
         import('three/addons/controls/OrbitControls.js'),
       ])
       if (cancelled || !containerRef.current) return
+      threeRef.current = THREE
 
       const container = containerRef.current
       const width = container.clientWidth || 800
@@ -235,6 +286,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
       requestRenderRef.current = requestRender
       controls.addEventListener('change', requestRender)
       controls.addEventListener('start', schedule)
+      controls.addEventListener('start', () => cancelAnimationFrame(cameraAnimRef.current)) // user grabbed the globe mid-flight
 
       // ---- tooltip
       const tooltip = document.createElement('div')
@@ -250,15 +302,19 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
       const canvas = renderer.domElement
       let pendingMove: PointerEvent | null = null
 
-      function setHover(code: string | null) {
+      function setHover(target: string | null) {
         const meshes = meshesRef.current
-        if (!meshes || code === hoverCodeRef.current) return
-        const prev = hoverCodeRef.current
-        hoverCodeRef.current = code
-        if (prev) meshes.setColor(prev, colorForCountry(prev, selectedSetRef.current, countryColorsRef.current))
-        if (code) meshes.setColor(code, colorForCountry(code, selectedSetRef.current, countryColorsRef.current), true)
-        meshes.commitColors()
+        if (!meshes || target === hoverTargetRef.current) return
+        const prev = hoverTargetRef.current
+        hoverTargetRef.current = target
+        const keys = [...(prev ? meshes.keysFor(prev) : []), ...(target ? meshes.keysFor(target) : [])]
+        paintEntries(meshes, keys, selectedSetRef.current, countryColorsRef.current, target)
         requestRender()
+      }
+
+      /** Regions are picked one by one only inside the focused country; elsewhere the whole country is the target. */
+      function targetOf(country: NonNullable<ReturnType<typeof pick>>) {
+        return country.region && focusRef.current !== country.code ? country.code : country.key
       }
 
       function pick(clientX: number, clientY: number) {
@@ -279,14 +335,23 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
         pendingMove = null
         if (!event || readOnlyRef.current) return
         const country = pick(event.clientX, event.clientY)
-        setHover(country?.code ?? null)
-        if (country) {
-          const isSelected = selectedSetRef.current.has(country.code)
+        const target = country ? targetOf(country) : null
+        setHover(target)
+        if (country && target) {
+          const selected = selectedSetRef.current
+          const region = target === country.key ? country.region : null
+          let extra = ''
+          if (!region && country.region) {
+            const picked = [...selected].filter(k => k.startsWith(`${country.code}-`)).length
+            if (picked) extra = `<div class="text-xs text-gray-300 mt-1">${regionNoun(country.code, picked)}</div>`
+            extra += `<div class="text-xs text-gray-400 mt-1">Click to pick ${REGION_COUNTRIES[country.code]?.noun[1] ?? 'regions'}</div>`
+          }
           tooltip.innerHTML = `
             <div class="bg-gray-900/95 text-white px-3 py-2 rounded-lg shadow-lg">
-              <div class="font-medium">${country.name}</div>
-              <div class="text-xs text-gray-400">${country.code}</div>
-              ${isSelected ? '<div class="text-xs text-blue-300 mt-1">Selected</div>' : ''}
+              <div class="font-medium">${region ? region.name : country.name}</div>
+              <div class="text-xs text-gray-400">${region ? region.code : country.code}</div>
+              ${selected.has(target) ? '<div class="text-xs text-blue-300 mt-1">Selected</div>' : ''}
+              ${extra}
             </div>`
           const rect = canvas.getBoundingClientRect()
           tooltip.style.display = 'block'
@@ -318,7 +383,10 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
         const dy = event.clientY - pointerDownPos.y
         if (dx * dx + dy * dy > 9) return // >3px moved = drag, not click
         const country = pick(event.clientX, event.clientY)
-        if (country && country.code && country.code !== '-99') {
+        if (!country) return
+        if (country.region && focusRef.current === country.code) {
+          onRegionClickRef.current?.(country.region.code, country.region.name, country.code)
+        } else if (country.code && country.code !== '-99') {
           onCountryClickRef.current(country.code, country.name)
         }
       }
@@ -346,6 +414,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
 
       cleanup = () => {
         cancelAnimationFrame(frameId)
+        cancelAnimationFrame(cameraAnimRef.current)
         resizeObserver.disconnect()
         canvas.removeEventListener('pointermove', onPointerMove)
         canvas.removeEventListener('pointerleave', onPointerLeave)
@@ -379,14 +448,12 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
     const group = sceneGroupRef.current
     if (!isReady || !countries || !group || meshesRef.current) return
     let cancelled = false
-    buildCountryMeshes(countries).then((meshes) => {
+    buildCountryMeshes(countries.countries, countries.regions).then((meshes) => {
       if (cancelled || !sceneGroupRef.current) { meshes.dispose(); return }
       meshesRef.current = meshes
-      group.add(meshes.land, meshes.borders)
-      for (const code of meshes.codes()) {
-        meshes.setColor(code, colorForCountry(code, selectedSetRef.current, countryColorsRef.current))
-      }
-      meshes.commitColors()
+      group.add(meshes.land, meshes.borders, meshes.regionBorders)
+      updateRegionBorders(meshes, selectedSetRef.current, focusRef.current)
+      paintEntries(meshes, meshes.entries.map(e => e.key), selectedSetRef.current, countryColorsRef.current, null)
       requestRenderRef.current()
     })
     return () => { cancelled = true }
@@ -396,18 +463,56 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
   useEffect(() => {
     const meshes = meshesRef.current
     if (!meshes) return
-    const hover = hoverCodeRef.current
-    for (const code of meshes.codes()) {
-      meshes.setColor(code, colorForCountry(code, selectedSet, countryColors), code === hover)
-    }
-    meshes.commitColors()
+    updateRegionBorders(meshes, selectedSet, focusRef.current)
+    paintEntries(meshes, meshes.entries.map(e => e.key), selectedSet, countryColors, hoverTargetRef.current)
     requestRenderRef.current()
   }, [selectedSet, countryColors])
 
-  // Update rotation when isRotating changes
+  // Zoom into / out of a country's regions: fly the camera, pause auto-rotation while in
+  useEffect(() => {
+    if (focusRef.current === focusCountry) return
+    focusRef.current = focusCountry
+    const THREE = threeRef.current
+    const camera = cameraRef.current
+    const controls = controlsRef.current
+    if (!THREE || !camera || !controls) return
+
+    controls.autoRotate = isRotatingRef.current && !focusCountry
+    const meshes = meshesRef.current
+    if (meshes) {
+      updateRegionBorders(meshes, selectedSetRef.current, focusCountry)
+      hoverTargetRef.current = null // what's under the pointer changes meaning; next move re-picks
+      paintEntries(meshes, meshes.entries.map(e => e.key), selectedSetRef.current, countryColorsRef.current, null)
+    }
+
+    const focus = focusCountry ? REGION_COUNTRIES[focusCountry]?.focus : null
+    const from = camera.position.clone()
+    const to = focus
+      ? new THREE.Vector3(...toCartesian(focus.lng, focus.lat, 1)).multiplyScalar(focus.distance)
+      : from.clone().setLength(DEFAULT_DISTANCE)
+    // Slerp the direction (works even from the far side of the globe), lerp the distance
+    const fromDir = from.clone().normalize()
+    const turn = new THREE.Quaternion().setFromUnitVectors(fromDir, to.clone().normalize())
+    const [fromLen, toLen] = [from.length(), to.length()]
+    const start = performance.now()
+    const duration = 900
+    cancelAnimationFrame(cameraAnimRef.current)
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration)
+      const k = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2 // ease in-out
+      const dir = fromDir.clone().applyQuaternion(new THREE.Quaternion().slerp(turn, k))
+      camera.position.copy(dir.multiplyScalar(fromLen + (toLen - fromLen) * k))
+      camera.lookAt(0, 0, 0)
+      requestRenderRef.current()
+      if (t < 1) cameraAnimRef.current = requestAnimationFrame(step)
+    }
+    cameraAnimRef.current = requestAnimationFrame(step)
+  }, [focusCountry])
+
+  // Update rotation when isRotating changes (stays paused while zoomed into a country)
   useEffect(() => {
     if (controlsRef.current) {
-      controlsRef.current.autoRotate = isRotating
+      controlsRef.current.autoRotate = isRotating && !focusRef.current
       requestRenderRef.current() // restart the loop when rotation resumes
     }
   }, [isRotating])
@@ -417,7 +522,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
       const newValue = !prev
       sessionStorage.setItem('globe-rotating', String(newValue))
       if (controlsRef.current) {
-        controlsRef.current.autoRotate = newValue
+        controlsRef.current.autoRotate = newValue && !focusRef.current
       }
       return newValue
     })

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { all, db, get, now } from '@/lib/db'
-import { toList, type ListRow } from '@/lib/lists'
+import { checkRegion, toList, type ListRow } from '@/lib/lists'
+import { hasRegions } from '@/lib/regions'
 import { getCurrentUser } from '@/lib/session'
 
 // GET /api/lists - Fetch all user's lists with country counts
@@ -14,7 +15,7 @@ export async function GET() {
 
     const lists = all<ListRow>(
       `SELECT l.*,
-              (SELECT count(*) FROM list_countries c WHERE c.list_id = l.id) AS country_count
+              (SELECT count(DISTINCT c.country_code) FROM list_countries c WHERE c.list_id = l.id AND c.region_code IS NULL) AS country_count
          FROM country_lists l
         WHERE l.user_id = ?
         ORDER BY l.updated_at DESC`,
@@ -30,6 +31,7 @@ export async function GET() {
 
 interface NewCountry {
   country_code?: string
+  region_code?: string | null
   country_name?: string
   notes?: string
   color?: string
@@ -63,14 +65,27 @@ export async function POST(request: Request) {
 
       if (Array.isArray(countries)) {
         const insert = db.prepare(
-          `INSERT INTO list_countries (id, list_id, country_code, country_name, notes, color, group_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (list_id, country_code) DO NOTHING`,
+          `INSERT OR IGNORE INTO list_countries (id, list_id, country_code, region_code, country_name, notes, color, group_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        for (const c of countries as NewCountry[]) {
-          if (!c?.country_code || !c?.country_name) continue
+        const valid = (countries as NewCountry[]).filter((c) => c?.country_code && c?.country_name)
+        // Countries first, then regions; a region is only kept if its country is in the same group,
+        // and only countries with regions may be in several groups
+        const countryRows = new Set<string>()
+        const seenCountries = new Set<string>()
+        for (const c of [...valid.filter((c) => !c.region_code), ...valid.filter((c) => c.region_code)]) {
+          const region = checkRegion(c.country_code!, c.region_code)
+          if (region.error) continue
+          const groupKey = `${c.country_code}@${c.group_id || ''}`
+          if (region.regionCode) {
+            if (!countryRows.has(groupKey)) continue
+          } else {
+            if (!hasRegions(c.country_code!) && seenCountries.has(c.country_code!)) continue
+            seenCountries.add(c.country_code!)
+            countryRows.add(groupKey)
+          }
           insert.run(
-            randomUUID(), list.id as string, c.country_code, c.country_name,
+            randomUUID(), list.id as string, c.country_code!, region.regionCode, region.regionName ?? c.country_name!,
             c.notes || null, c.color || null, c.group_id || null, timestamp, timestamp,
           )
         }

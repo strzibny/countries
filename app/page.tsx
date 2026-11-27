@@ -25,6 +25,11 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { CountryListWithCount, CountryListWithCountries, UnsavedCountrySelection, CountryGroup, DEFAULT_COLOR, GROUP_COLORS } from '@/types/database'
 import { ALL_COUNTRIES } from '@/lib/countries'
+import { countCountries, hasRegions, REGION_COUNTRIES, regionNoun, rowKey, rowKeyOf, selectionKey } from '@/lib/regions'
+import {
+  addSelection, ensureRegionParents, filterByGroup, globeColors, groupSection, hasSelection, removeGroupSelections, removeSelection,
+  setSelectionGroup, targetName, updateSelection, type SelectionTarget,
+} from '@/lib/selections'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -44,13 +49,12 @@ export default function Home() {
     addGroup,
     updateGroup,
     removeGroup,
+    addTarget,
     addCountry,
-    toggleCountry,
     removeCountry,
     updateNotes,
     updateCountryGroup,
     clearSelections,
-    isSelected,
     isHydrated,
   } = useUnsavedSelections()
 
@@ -74,8 +78,11 @@ export default function Home() {
   const [isSavingChanges, setIsSavingChanges] = useState(false)
 
   // Group selector popup state
-  const [pendingCountry, setPendingCountry] = useState<{ code: string; name: string } | null>(null)
+  const [pendingCountry, setPendingCountry] = useState<SelectionTarget | null>(null)
   const [activeGroup, setActiveGroup] = useState<string | null>(null)
+  // Country zoomed into on the globe to pick its regions (US states) for one group; null = world view
+  const [focus, setFocus] = useState<{ country: string; group: string | null } | null>(null)
+  const focusCountry = focus?.country ?? null
 
   // Fetch lists when user logs in
   useEffect(() => {
@@ -122,15 +129,17 @@ export default function Home() {
         // Load groups from the list
         setEditGroups(data.list.groups || [])
         // Load countries into edit selections
-        setEditSelections(
-          data.list.countries.map((c: { country_code: string; country_name: string; notes: string | null; color: string | null; group_id: string | null }) => ({
+        // (ensureRegionParents: states saved before they were picked per group get their country in their group)
+        setEditSelections(ensureRegionParents(
+          data.list.countries.map((c: { country_code: string; region_code: string | null; country_name: string; notes: string | null; color: string | null; group_id: string | null }) => ({
             country_code: c.country_code,
+            region_code: c.region_code,
             country_name: c.country_name,
             notes: c.notes || '',
             color: c.color || DEFAULT_COLOR,
             group_id: c.group_id || null,
           }))
-        )
+        ))
         setEditingListId(listId)
         setActiveGroup(null)
         setPanelView('list-detail')
@@ -166,43 +175,42 @@ export default function Home() {
 
     setIsSavingChanges(true)
     try {
-      // Get current countries from DB
-      const currentCodes = new Set(selectedList.countries.map(c => c.country_code))
-      const newCodes = new Set(editSelections.map(c => c.country_code))
+      // Diff against the saved rows by rowKey ('FR', 'US@<group>', 'US-TX@<group>'). For the
+      // US and its states, a group change is a different row: it's removed and added.
+      const saved = new Map(selectedList.countries.map(c => [rowKey(c), c]))
+      const newKeys = new Set(editSelections.map(rowKey))
 
-      const toAdd = editSelections.filter(s => !currentCodes.has(s.country_code))
-      const toRemove = selectedList.countries.filter(c => !newCodes.has(c.country_code))
+      const toAdd = editSelections.filter(s => !saved.has(rowKey(s)))
+      const toRemove = selectedList.countries.filter(c => !newKeys.has(rowKey(c)))
       const toUpdate = editSelections.filter(s => {
-        const existing = selectedList.countries.find(c => c.country_code === s.country_code)
-        return existing && (existing.notes !== s.notes || existing.color !== s.color)
+        const existing = saved.get(rowKey(s))
+        return existing && ((existing.notes || '') !== s.notes || existing.color !== s.color || (existing.group_id || null) !== s.group_id)
       })
 
       const operations: Promise<Response>[] = []
+      const post = (country: UnsavedCountrySelection) => fetch(`/api/lists/${editingListId}/countries`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(country),
+      })
 
-      for (const country of toAdd) {
-        operations.push(
-          fetch(`/api/lists/${editingListId}/countries`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(country),
-          })
-        )
-      }
-
-      for (const country of toRemove) {
-        operations.push(
-          fetch(`/api/lists/${editingListId}/countries/${country.id}`, { method: 'DELETE' })
-        )
+      // Removals first (deleting a country row also deletes its regions in that group),
+      // then countries, then regions: the API wants a region's country in its group first
+      await Promise.all(toRemove.map(country =>
+        fetch(`/api/lists/${editingListId}/countries/${country.id}`, { method: 'DELETE' })))
+      await Promise.all(toAdd.filter(c => !c.region_code).map(post))
+      for (const country of toAdd.filter(c => c.region_code)) {
+        operations.push(post(country))
       }
 
       for (const country of toUpdate) {
-        const existing = selectedList.countries.find(c => c.country_code === country.country_code)
+        const existing = saved.get(rowKey(country))
         if (existing) {
           operations.push(
             fetch(`/api/lists/${editingListId}/countries/${existing.id}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ notes: country.notes, color: country.color }),
+              body: JSON.stringify({ notes: country.notes, color: country.color, group_id: country.group_id }),
             })
           )
         }
@@ -248,57 +256,74 @@ export default function Home() {
     }
   }, [isHydrated])
 
-  const handleCountryClick = useCallback((countryCode: string, countryName: string) => {
+  const activeGroups = editingListId ? editGroups : groups
+  const allSelections = editingListId ? editSelections : selections
+
+  /** Add a country/region in the current mode (new selection or list being edited). */
+  const addToActive = useCallback((target: SelectionTarget, groupId: string | null) => {
     if (editingListId) {
-      // Editing existing list
-      const exists = editSelections.some(c => c.country_code === countryCode)
-      if (exists) {
-        setEditSelections(prev => prev.filter(c => c.country_code !== countryCode))
-      } else if (editGroups.length > 0) {
-        // Show group selector
-        setPendingCountry({ code: countryCode, name: countryName })
-      } else {
-        // No groups, add with default color
-        setEditSelections(prev => [...prev, {
-          country_code: countryCode,
-          country_name: countryName,
-          notes: '',
-          color: DEFAULT_COLOR,
-          group_id: null,
-        }])
-      }
-      setPanelView('list-detail')
+      const group = groupId ? editGroups.find(g => g.id === groupId) ?? null : null
+      setEditSelections(prev => addSelection(prev, target, group))
     } else {
-      // New selection
-      const alreadySelected = isSelected(countryCode)
-      if (alreadySelected) {
-        removeCountry(countryCode)
-      } else if (groups.length > 0) {
-        // Show group selector popup
-        setPendingCountry({ code: countryCode, name: countryName })
-      } else {
-        // No groups, add with default blue
-        addCountry(countryCode, countryName, null)
-      }
-      setPanelView('selection')
+      addTarget(target, groupId)
     }
-  }, [editingListId, editSelections, editGroups, groups, isSelected, removeCountry, addCountry])
+  }, [editingListId, editGroups, addTarget])
+
+  const removeFromActive = useCallback((key: string) => {
+    if (editingListId) setEditSelections(prev => removeSelection(prev, key))
+    else removeCountry(key)
+  }, [editingListId, removeCountry])
+
+  /** Add right away, or ask for a group first when the list has groups. */
+  const requestAdd = useCallback((target: SelectionTarget) => {
+    if (activeGroups.length > 0) setPendingCountry(target)
+    else addToActive(target, null)
+  }, [activeGroups.length, addToActive])
+
+  /** Zoom into a country to pick its regions for one group, adding the country to that group. */
+  const enterFocus = useCallback((countryCode: string, countryName: string, groupId: string | null) => {
+    if (!hasSelection(allSelections, rowKeyOf(countryCode, null, groupId))) addToActive({ countryCode, countryName }, groupId)
+    setFocus({ country: countryCode, group: groupId })
+  }, [allSelections, addToActive])
+
+  const handleCountryClick = useCallback((countryCode: string, countryName: string) => {
+    if (hasRegions(countryCode)) {
+      // States are picked per group: use the group filter's group, else ask (no groups: none)
+      if (activeGroups.length === 0) enterFocus(countryCode, countryName, null)
+      else if (activeGroup) enterFocus(countryCode, countryName, activeGroup)
+      else setPendingCountry({ countryCode, countryName, focusAfter: true })
+    } else if (hasSelection(allSelections, countryCode)) {
+      removeFromActive(countryCode)
+    } else {
+      requestAdd({ countryCode, countryName })
+    }
+    setPanelView(editingListId ? 'list-detail' : 'selection')
+  }, [activeGroups.length, activeGroup, enterFocus, allSelections, requestAdd, removeFromActive, editingListId])
+
+  const handleRegionClick = useCallback((regionCode: string, regionName: string, countryCode: string) => {
+    if (!focus) return
+    const key = rowKeyOf(countryCode, regionCode, focus.group)
+    if (hasSelection(allSelections, key)) {
+      removeFromActive(key)
+    } else {
+      const countryName = ALL_COUNTRIES.find(c => c.code === countryCode)?.name ?? countryCode
+      addToActive({ countryCode, countryName, region: { code: regionCode, name: regionName } }, focus.group)
+    }
+    setPanelView(editingListId ? 'list-detail' : 'selection')
+  }, [focus, allSelections, removeFromActive, addToActive, editingListId])
+
+  // Escape leaves the zoomed-in country
+  useEffect(() => {
+    if (!focus) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !pendingCountry) setFocus(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [focus, pendingCountry])
 
   const handleSelectGroup = (groupId: string | null) => {
     if (!pendingCountry) return
-
-    if (editingListId) {
-      const group = groupId ? editGroups.find(g => g.id === groupId) : null
-      setEditSelections(prev => [...prev, {
-        country_code: pendingCountry.code,
-        country_name: pendingCountry.name,
-        notes: '',
-        color: group?.color || DEFAULT_COLOR,
-        group_id: groupId,
-      }])
-    } else {
-      addCountry(pendingCountry.code, pendingCountry.name, groupId)
-    }
+    if (pendingCountry.focusAfter) enterFocus(pendingCountry.countryCode, pendingCountry.countryName, groupId)
+    else addToActive(pendingCountry, groupId)
     setPendingCountry(null)
   }
 
@@ -326,7 +351,7 @@ export default function Home() {
 
       toast({
         title: 'List saved!',
-        description: `"${name}" has been created with ${selections.length} countries`,
+        description: `"${name}" has been created with ${countCountries(selections)} countries`,
       })
 
       clearSelections()
@@ -344,6 +369,7 @@ export default function Home() {
   }
 
   const handleNewList = () => {
+    setFocus(null)
     setEditingListId(null)
     setSelectedList(null)
     setEditSelections([])
@@ -354,6 +380,7 @@ export default function Home() {
   }
 
   const handleBackToLists = () => {
+    setFocus(null)
     setEditingListId(null)
     setSelectedList(null)
     setEditSelections([])
@@ -361,29 +388,30 @@ export default function Home() {
     setPanelView('lists')
   }
 
-  // Determine which countries to show on globe
-  const allSelections = editingListId ? editSelections : selections
-  const filteredSelections = useMemo(
-    () => activeGroup ? allSelections.filter(s => s.group_id === activeGroup) : allSelections,
-    [allSelections, activeGroup]
-  )
+  // Determine which countries to show on globe. While picking regions for a group, the
+  // zoomed-in country shows only that group's rows (other groups' states are plain land).
+  const filteredSelections = useMemo(() => {
+    const filtered = activeGroup ? filterByGroup(allSelections, activeGroup) : allSelections
+    if (!focus) return filtered
+    const inFocusGroup = (s: UnsavedCountrySelection) => s.country_code === focus.country && (s.group_id ?? null) === focus.group
+    return [...filtered.filter(s => s.country_code !== focus.country), ...allSelections.filter(inFocusGroup)]
+  }, [allSelections, activeGroup, focus])
 
   const displayedCountries = useMemo(
-    () => filteredSelections.map(s => s.country_code),
+    () => [...new Set(filteredSelections.map(selectionKey))],
     [filteredSelections]
   )
 
-  // Build color map for globe
-  const countryColors = useMemo(
-    () => filteredSelections.reduce((acc, s) => {
-      acc[s.country_code] = s.color
-      return acc
-    }, {} as Record<string, string>),
-    [filteredSelections]
-  )
+  // Build color map for globe (a country in several groups is drawn in a blend of their colors)
+  const countryColors = useMemo(() => globeColors(filteredSelections), [filteredSelections])
 
-  // Active groups for the filter
-  const activeGroups = editingListId ? editGroups : groups
+  const focusRows = focus
+    ? allSelections.filter(s => s.country_code === focus.country && (s.group_id ?? null) === focus.group)
+    : []
+  const focusRegionCount = focusRows.filter(s => s.region_code).length
+  const focusCountrySelected = focusRows.some(s => !s.region_code)
+  const focusCountryName = focusCountry ? ALL_COUNTRIES.find(c => c.code === focusCountry)?.name ?? focusCountry : ''
+  const focusGroup = focus?.group ? activeGroups.find(g => g.id === focus.group) ?? null : null
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-gray-950">
@@ -493,8 +521,67 @@ export default function Home() {
           selectedCountries={displayedCountries}
           countryColors={countryColors}
           onCountryClick={handleCountryClick}
+          onRegionClick={handleRegionClick}
+          focusCountry={focusCountry}
           className="absolute inset-0"
         />
+
+        {/* Zoomed into a country: pick its regions for one group */}
+        {focus && focusCountry && (
+          <div className="absolute top-20 left-1/2 -translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg pl-4 pr-2 py-2 flex items-center gap-3">
+            <span className="text-xl">{getFlagEmoji(focusCountry)}</span>
+            <div className="text-sm">
+              <div className="flex items-center gap-2">
+                <p className="font-medium text-gray-900">{focusCountryName}</p>
+                {activeGroups.length > 0 && (
+                  <label className="flex items-center gap-1.5 rounded-md border border-gray-200 pl-2 pr-1 py-0.5 text-xs text-gray-700" title="Group you're picking for">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: focusGroup?.color ?? DEFAULT_COLOR }} />
+                    <select
+                      className="bg-transparent outline-none cursor-pointer"
+                      value={focus.group ?? ''}
+                      onChange={(e) => setFocus({ country: focus.country, group: e.target.value || null })}
+                    >
+                      {activeGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                      <option value="">No group</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+              <p className="text-xs text-gray-500">
+                {!focusCountrySelected
+                  ? activeGroups.length > 0 ? 'Not in this group yet' : 'Not in your list'
+                  : focusRegionCount > 0
+                    ? `${regionNoun(focusCountry, focusRegionCount)} selected`
+                    : `Whole country · click ${REGION_COUNTRIES[focusCountry]?.noun[1] ?? 'regions'} to pick them`}
+              </p>
+            </div>
+            {focusCountrySelected ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-gray-500 hover:text-red-600"
+                onClick={() => removeFromActive(rowKeyOf(focusCountry, null, focus.group))}
+                title={`Remove ${focusCountryName}${focusRegionCount > 0 ? ` and its ${REGION_COUNTRIES[focusCountry]?.noun[1] ?? 'regions'}` : ''}${focusGroup ? ` from ${focusGroup.name}` : ''}`}
+              >
+                <Trash2 className="h-4 w-4 mr-1" />
+                Remove
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => addToActive({ countryCode: focusCountry, countryName: focusCountryName }, focus.group)}
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                Add whole country
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => setFocus(null)} title="Back to world (Esc)">
+              <ChevronLeft className="h-4 w-4 mr-1" />
+              World
+            </Button>
+          </div>
+        )}
 
         <GroupFilter
           groups={activeGroups}
@@ -509,15 +596,15 @@ export default function Home() {
             className="absolute bottom-6 right-6 z-10 bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 hover:shadow-xl transition-shadow"
           >
             <div className="flex -space-x-2">
-              {selections.slice(0, 3).map((s) => (
-                <span key={s.country_code} className="text-xl">
-                  {getFlagEmoji(s.country_code)}
+              {[...new Set(selections.filter(s => !s.region_code).map(s => s.country_code))].slice(0, 3).map((code) => (
+                <span key={code} className="text-xl">
+                  {getFlagEmoji(code)}
                 </span>
               ))}
             </div>
             <div className="text-left">
               <p className="font-medium text-gray-900">
-                {selections.length} {selections.length === 1 ? 'country' : 'countries'}
+                {countCountries(selections)} {countCountries(selections) === 1 ? 'country' : 'countries'}
               </p>
               <p className="text-xs text-gray-500">Click to view</p>
             </div>
@@ -649,7 +736,7 @@ export default function Home() {
         open={showSaveDialog}
         onOpenChange={setShowSaveDialog}
         onSave={handleSaveList}
-        countryCount={selections.length}
+        countryCount={countCountries(selections)}
       />
 
       {/* Auth Dialog */}
@@ -665,16 +752,21 @@ export default function Home() {
           <div className="absolute inset-0 bg-black/50" onClick={() => setPendingCountry(null)} />
           <div className="relative bg-white rounded-lg shadow-xl p-4 w-72">
             <h3 className="font-medium text-gray-900 mb-1">
-              Add {pendingCountry.name}
+              {pendingCountry.focusAfter ? pendingCountry.countryName : `Add ${targetName(pendingCountry)}`}
             </h3>
-            <p className="text-sm text-gray-500 mb-3">Select a group for this country</p>
+            <p className="text-sm text-gray-500 mb-3">
+              {pendingCountry.focusAfter
+                ? `Which group are you picking ${REGION_COUNTRIES[pendingCountry.countryCode]?.noun[1] ?? 'regions'} for?`
+                : 'Select a group for this country'}
+            </p>
             <div className="space-y-2">
               <button
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-left"
                 onClick={() => handleSelectGroup(null)}
               >
                 <div className="w-4 h-4 rounded-full" style={{ backgroundColor: DEFAULT_COLOR }} />
-                <span className="text-sm">No group (Blue)</span>
+                <span className="text-sm">No group</span>
+                {pendingCountry.focusAfter && <PickedCount list={allSelections} countryCode={pendingCountry.countryCode} groupId={null} />}
               </button>
               {(editingListId ? editGroups : groups).map((g) => (
                 <button
@@ -684,6 +776,7 @@ export default function Home() {
                 >
                   <div className="w-4 h-4 rounded-full" style={{ backgroundColor: g.color }} />
                   <span className="text-sm">{g.name}</span>
+                  {pendingCountry.focusAfter && <PickedCount list={allSelections} countryCode={pendingCountry.countryCode} groupId={g.id} />}
                 </button>
               ))}
             </div>
@@ -791,7 +884,7 @@ function ListDetailPanel({
 
   // Filter countries that aren't already selected
   const availableCountries = useMemo(() => {
-    const selectedCodes = new Set(editSelections.map(s => s.country_code))
+    const selectedCodes = new Set(editSelections.filter(s => !s.region_code).map(s => s.country_code))
     return ALL_COUNTRIES
       .filter(c => !selectedCodes.has(c.code))
       .filter(c =>
@@ -873,25 +966,24 @@ function ListDetailPanel({
 
   const handleRemoveGroup = (groupId: string) => {
     setEditGroups(prev => prev.filter(g => g.id !== groupId))
-    setEditSelections(prev => prev.filter(c => c.group_id !== groupId))
+    setEditSelections(prev => removeGroupSelections(prev, groupId))
   }
 
-  const handleUpdateCountryGroup = (countryCode: string, groupId: string | null) => {
-    setEditSelections(prev => prev.map(c => {
-      if (c.country_code === countryCode) {
-        const group = groupId ? editGroups.find(g => g.id === groupId) : null
-        return { ...c, group_id: groupId, color: group?.color || DEFAULT_COLOR }
-      }
-      return c
-    }))
+  const handleUpdateCountryGroup = (key: string, groupId: string | null) => {
+    const group = groupId ? editGroups.find(g => g.id === groupId) ?? null : null
+    setEditSelections(prev => setSelectionGroup(prev, key, group))
   }
 
-  // Group countries by their group_id
-  const ungroupedCountries = editSelections.filter(s => !s.group_id)
-  const groupedCountries = editGroups.map(group => ({
-    group,
-    countries: editSelections.filter(s => s.group_id === group.id)
-  }))
+  const handleRemove = (key: string) => setEditSelections(prev => removeSelection(prev, key))
+  const handleUpdateNotes = (key: string, notes: string) => setEditSelections(prev => updateSelection(prev, key, { notes }))
+
+  // Sections per group; a country with regions (US) appears in every group one of its
+  // regions is in, with just that group's regions nested under it
+  const ungroupedCountries = groupSection(editSelections, null)
+  const groupedCountries = editGroups.map(group => {
+    const countries = groupSection(editSelections, group.id)
+    return { group, countries, count: countries.length }
+  })
 
   return (
     <div className="absolute top-16 right-0 w-80 z-10 bg-white shadow-xl flex flex-col" style={{ height: 'calc(100vh - 4rem)' }}>
@@ -901,7 +993,7 @@ function ListDetailPanel({
         </Button>
         <div className="flex-1">
           <h3 className="font-medium text-gray-900">{nameValue}</h3>
-          <p className="text-xs text-gray-500">{editSelections.length} countries</p>
+          <p className="text-xs text-gray-500">{countCountries(editSelections)} countries</p>
         </div>
         <Button
           variant="ghost"
@@ -1025,7 +1117,7 @@ function ListDetailPanel({
               <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be red by default.</p>
             )}
 
-            {groupedCountries.map(({ group, countries }) => (
+            {groupedCountries.map(({ group, countries, count }) => (
               <div key={group.id} className="mb-3">
                 {editingGroupId === group.id ? (
                   <div className="p-2 bg-gray-50 rounded-lg space-y-2 mb-2">
@@ -1062,7 +1154,7 @@ function ListDetailPanel({
                   >
                     <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
                     <span className="text-sm font-medium flex-1">{group.name}</span>
-                    <span className="text-xs text-gray-400">{countries.length}</span>
+                    <span className="text-xs text-gray-400">{count}</span>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1083,14 +1175,15 @@ function ListDetailPanel({
                 )}
 
                 {/* Countries in this group */}
-                {countries.map((country) => (
+                {countries.map(({ row, regions }) => (
                   <CountryItemEdit
-                    key={country.country_code}
-                    country={country}
+                    key={rowKey(row)}
+                    country={row}
+                    regions={regions}
                     groups={editGroups}
-                    onRemove={(code) => setEditSelections(prev => prev.filter(c => c.country_code !== code))}
+                    onRemove={handleRemove}
                     onUpdateGroup={handleUpdateCountryGroup}
-                    onUpdateNotes={(code, notes) => setEditSelections(prev => prev.map(c => c.country_code === code ? { ...c, notes } : c))}
+                    onUpdateNotes={handleUpdateNotes}
                   />
                 ))}
               </div>
@@ -1103,14 +1196,15 @@ function ListDetailPanel({
               <h4 className="text-sm font-medium text-gray-700 mb-2">
                 {editGroups.length > 0 ? 'Ungrouped' : 'Countries'}
               </h4>
-              {ungroupedCountries.map((country) => (
+              {ungroupedCountries.map(({ row, regions }) => (
                 <CountryItemEdit
-                  key={country.country_code}
-                  country={country}
+                  key={rowKey(row)}
+                  country={row}
+                  regions={regions}
                   groups={editGroups}
-                  onRemove={(code) => setEditSelections(prev => prev.filter(c => c.country_code !== code))}
+                  onRemove={handleRemove}
                   onUpdateGroup={handleUpdateCountryGroup}
-                  onUpdateNotes={(code, notes) => setEditSelections(prev => prev.map(c => c.country_code === code ? { ...c, notes } : c))}
+                  onUpdateNotes={handleUpdateNotes}
                 />
               ))}
             </div>
@@ -1262,31 +1356,42 @@ function ListDetailPanel({
 // Country item for edit panel
 interface CountryItemEditProps {
   country: UnsavedCountrySelection
+  /** Regions of this country in the list (e.g. US states), shown nested. */
+  regions?: UnsavedCountrySelection[]
   groups: CountryGroup[]
-  onRemove: (countryCode: string) => void
-  onUpdateGroup: (countryCode: string, groupId: string | null) => void
-  onUpdateNotes: (countryCode: string, notes: string) => void
+  onRemove: (key: string) => void
+  onUpdateGroup: (key: string, groupId: string | null) => void
+  onUpdateNotes: (key: string, notes: string) => void
 }
 
-function CountryItemEdit({ country, groups, onRemove, onUpdateGroup, onUpdateNotes }: CountryItemEditProps) {
+function CountryItemEdit({ country, regions = [], groups, onRemove, onUpdateGroup, onUpdateNotes }: CountryItemEditProps) {
   const [showGroupSelect, setShowGroupSelect] = useState(false)
   const [showNotesDialog, setShowNotesDialog] = useState(false)
   const [notesValue, setNotesValue] = useState(country.notes)
+  const key = rowKey(country)
+  const isRegion = !!country.region_code
 
   const handleSaveNotes = () => {
-    onUpdateNotes(country.country_code, notesValue)
+    onUpdateNotes(key, notesValue)
     setShowNotesDialog(false)
   }
 
   return (
     <div
-      className="bg-gray-50 rounded-lg p-3 ml-2 mb-2"
+      className={isRegion ? 'bg-white rounded-md p-2 mt-1.5' : 'bg-gray-50 rounded-lg p-3 ml-2 mb-2'}
       style={{ borderLeft: `4px solid ${country.color}` }}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
+          {isRegion ? (
+            <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{country.region_code!.split('-')[1]}</span>
+          ) : (
+            <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
+          )}
           <span className="font-medium text-gray-900 text-sm">{country.country_name}</span>
+          {regions.length > 0 && (
+            <span className="text-xs text-gray-400 shrink-0">{regionNoun(country.country_code, regions.length)}</span>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -1316,7 +1421,8 @@ function CountryItemEdit({ country, groups, onRemove, onUpdateGroup, onUpdateNot
             variant="ghost"
             size="icon"
             className="h-6 w-6 text-gray-400 hover:text-red-500"
-            onClick={() => onRemove(country.country_code)}
+            onClick={() => onRemove(key)}
+            title={!isRegion && REGION_COUNTRIES[country.country_code] ? `Remove ${country.country_name} and all its ${REGION_COUNTRIES[country.country_code].noun[1]}` : 'Remove'}
           >
             <X className="h-4 w-4" />
           </Button>
@@ -1333,7 +1439,7 @@ function CountryItemEdit({ country, groups, onRemove, onUpdateGroup, onUpdateNot
         <div className="flex flex-wrap gap-1 mt-2">
           <button
             className={`px-2 py-1 text-xs rounded border ${!country.group_id ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}
-            onClick={() => { onUpdateGroup(country.country_code, null); setShowGroupSelect(false) }}
+            onClick={() => { onUpdateGroup(key, null); setShowGroupSelect(false) }}
           >
             None
           </button>
@@ -1341,7 +1447,7 @@ function CountryItemEdit({ country, groups, onRemove, onUpdateGroup, onUpdateNot
             <button
               key={g.id}
               className={`px-2 py-1 text-xs rounded border flex items-center gap-1 ${country.group_id === g.id ? 'border-gray-800 bg-gray-100' : 'border-gray-200'}`}
-              onClick={() => { onUpdateGroup(country.country_code, g.id); setShowGroupSelect(false) }}
+              onClick={() => { onUpdateGroup(key, g.id); setShowGroupSelect(false) }}
             >
               <div className="w-2 h-2 rounded-full" style={{ backgroundColor: g.color }} />
               {g.name}
@@ -1375,8 +1481,28 @@ function CountryItemEdit({ country, groups, onRemove, onUpdateGroup, onUpdateNot
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Regions (US states), each with its own notes and group */}
+      {regions.map((region) => (
+        <CountryItemEdit
+          key={rowKey(region)}
+          country={region}
+          groups={groups}
+          onRemove={onRemove}
+          onUpdateGroup={onUpdateGroup}
+          onUpdateNotes={onUpdateNotes}
+        />
+      ))}
     </div>
   )
+}
+
+/** In the group popup: what a group already has of a country, e.g. "3 states" or "whole country". */
+function PickedCount({ list, countryCode, groupId }: { list: UnsavedCountrySelection[]; countryCode: string; groupId: string | null }) {
+  const rows = list.filter(s => s.country_code === countryCode && (s.group_id ?? null) === groupId)
+  if (rows.length === 0) return null
+  const regions = rows.filter(s => s.region_code).length
+  return <span className="ml-auto text-xs text-gray-400">{regions > 0 ? regionNoun(countryCode, regions) : 'whole country'}</span>
 }
 
 function getFlagEmoji(countryCode: string): string {

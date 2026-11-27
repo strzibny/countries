@@ -1,5 +1,6 @@
 import { get, isUuid } from '@/lib/db'
 import type { CountryGroup } from '@/types/database'
+import { findRegion, regionParent } from '@/lib/regions'
 
 /**
  * Ownership check that replaces Supabase's row-level security: every list
@@ -26,4 +27,20 @@ export function toList(row: ListRow): Record<string, unknown> {
   }
   if (row.is_discoverable !== undefined) list.is_discoverable = row.is_discoverable === 1
   return list
+}
+
+/**
+ * Validate a region sent by a client. Returns the canonical region name, or an error.
+ * A missing region_code means the row is the country itself.
+ */
+export function checkRegion(countryCode: string, regionCode: unknown):
+  { regionCode: string | null; regionName: string | null; error?: string } {
+  if (regionCode === undefined || regionCode === null || regionCode === '') {
+    return { regionCode: null, regionName: null }
+  }
+  const region = typeof regionCode === 'string' ? findRegion(regionCode) : null
+  if (!region || regionParent(region.code) !== countryCode) {
+    return { regionCode: null, regionName: null, error: 'Unknown region' }
+  }
+  return { regionCode: region.code, regionName: region.name }
 }

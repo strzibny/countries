@@ -20,13 +20,16 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { UnsavedCountrySelection, CountryGroup, GROUP_COLORS } from '@/types/database'
+import { countCountries, REGION_COUNTRIES, regionNoun, rowKey } from '@/lib/regions'
+import { groupSection } from '@/lib/selections'
 
 interface CountryPanelProps {
   selections: UnsavedCountrySelection[]
   groups: CountryGroup[]
-  onRemove: (countryCode: string) => void
-  onUpdateNotes: (countryCode: string, notes: string) => void
-  onUpdateCountryGroup: (countryCode: string, groupId: string | null) => void
+  /** Keys: 'FR', 'US', 'US-TX'. Removing a country also removes its regions. */
+  onRemove: (key: string) => void
+  onUpdateNotes: (key: string, notes: string) => void
+  onUpdateCountryGroup: (key: string, groupId: string | null) => void
   onAddGroup: (name: string, color: string) => CountryGroup
   onUpdateGroup: (groupId: string, name: string, color: string) => void
   onRemoveGroup: (groupId: string) => void
@@ -60,7 +63,7 @@ export function CountryPanel({
 
   // Filter countries that aren't already selected
   const availableCountries = useMemo(() => {
-    const selectedCodes = new Set(selections.map(s => s.country_code))
+    const selectedCodes = new Set(selections.filter(s => !s.region_code).map(s => s.country_code))
     return ALL_COUNTRIES
       .filter(c => !selectedCodes.has(c.code))
       .filter(c =>
@@ -96,12 +99,13 @@ export function CountryPanel({
     }
   }
 
-  // Group countries by their group_id
-  const ungroupedCountries = selections.filter(s => !s.group_id)
-  const groupedCountries = groups.map(group => ({
-    group,
-    countries: selections.filter(s => s.group_id === group.id)
-  }))
+  // Sections per group; a country with regions (US) appears in every group one of its
+  // regions is in, with just that group's regions nested under it
+  const ungroupedCountries = groupSection(selections, null)
+  const groupedCountries = groups.map(group => {
+    const countries = groupSection(selections, group.id)
+    return { group, countries, count: countries.length }
+  })
 
   if (selections.length === 0 && groups.length === 0) {
     return (
@@ -120,7 +124,7 @@ export function CountryPanel({
     <div className={`flex flex-col h-full ${className}`}>
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
         <h3 className="font-medium text-gray-900">
-          Selected ({selections.length})
+          Selected ({countCountries(selections)})
         </h3>
         {onAddCountry && (
           <DropdownMenu open={showAddCountry} onOpenChange={setShowAddCountry}>
@@ -233,7 +237,7 @@ export function CountryPanel({
               <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be red by default.</p>
             )}
 
-            {groupedCountries.map(({ group, countries }) => (
+            {groupedCountries.map(({ group, countries, count }) => (
               <div key={group.id} className="mb-3">
                 {editingGroupId === group.id ? (
                   <div className="p-2 bg-gray-50 rounded-lg space-y-2 mb-2">
@@ -273,7 +277,7 @@ export function CountryPanel({
                       style={{ backgroundColor: group.color }}
                     />
                     <span className="text-sm font-medium flex-1">{group.name}</span>
-                    <span className="text-xs text-gray-400">{countries.length}</span>
+                    <span className="text-xs text-gray-400">{count}</span>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -294,10 +298,11 @@ export function CountryPanel({
                 )}
 
                 {/* Countries in this group */}
-                {countries.map((country) => (
+                {countries.map(({ row, regions }) => (
                   <CountryItem
-                    key={country.country_code}
-                    country={country}
+                    key={rowKey(row)}
+                    country={row}
+                    regions={regions}
                     groups={groups}
                     onRemove={onRemove}
                     onUpdateNotes={onUpdateNotes}
@@ -314,10 +319,11 @@ export function CountryPanel({
               <h4 className="text-sm font-medium text-gray-700 mb-2">
                 {groups.length > 0 ? 'Ungrouped' : 'Countries'}
               </h4>
-              {ungroupedCountries.map((country) => (
+              {ungroupedCountries.map(({ row, regions }) => (
                 <CountryItem
-                  key={country.country_code}
-                  country={country}
+                  key={rowKey(row)}
+                  country={row}
+                  regions={regions}
                   groups={groups}
                   onRemove={onRemove}
                   onUpdateNotes={onUpdateNotes}
@@ -346,31 +352,42 @@ export function CountryPanel({
 
 interface CountryItemProps {
   country: UnsavedCountrySelection
+  /** Regions of this country in the selection (e.g. US states), shown nested. */
+  regions?: UnsavedCountrySelection[]
   groups: CountryGroup[]
-  onRemove: (countryCode: string) => void
-  onUpdateNotes: (countryCode: string, notes: string) => void
-  onUpdateCountryGroup: (countryCode: string, groupId: string | null) => void
+  onRemove: (key: string) => void
+  onUpdateNotes: (key: string, notes: string) => void
+  onUpdateCountryGroup: (key: string, groupId: string | null) => void
 }
 
-function CountryItem({ country, groups, onRemove, onUpdateNotes, onUpdateCountryGroup }: CountryItemProps) {
+function CountryItem({ country, regions = [], groups, onRemove, onUpdateNotes, onUpdateCountryGroup }: CountryItemProps) {
   const [showGroupSelect, setShowGroupSelect] = useState(false)
   const [showNotesDialog, setShowNotesDialog] = useState(false)
   const [notesValue, setNotesValue] = useState(country.notes)
+  const key = rowKey(country)
+  const isRegion = !!country.region_code
 
   const handleSaveNotes = () => {
-    onUpdateNotes(country.country_code, notesValue)
+    onUpdateNotes(key, notesValue)
     setShowNotesDialog(false)
   }
 
   return (
     <div
-      className="bg-gray-50 rounded-lg p-3 ml-2 mb-2"
+      className={isRegion ? 'bg-white rounded-md p-2 mt-1.5' : 'bg-gray-50 rounded-lg p-3 ml-2 mb-2'}
       style={{ borderLeft: `4px solid ${country.color}` }}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
+          {isRegion ? (
+            <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{country.region_code!.split('-')[1]}</span>
+          ) : (
+            <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
+          )}
           <span className="font-medium text-gray-900 text-sm">{country.country_name}</span>
+          {regions.length > 0 && (
+            <span className="text-xs text-gray-400 shrink-0">{regionNoun(country.country_code, regions.length)}</span>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -400,7 +417,8 @@ function CountryItem({ country, groups, onRemove, onUpdateNotes, onUpdateCountry
             variant="ghost"
             size="icon"
             className="h-6 w-6 text-gray-400 hover:text-red-500"
-            onClick={() => onRemove(country.country_code)}
+            onClick={() => onRemove(key)}
+            title={!isRegion && REGION_COUNTRIES[country.country_code] ? `Remove ${country.country_name} and all its ${REGION_COUNTRIES[country.country_code].noun[1]}` : 'Remove'}
           >
             <X className="h-4 w-4" />
           </Button>
@@ -417,7 +435,7 @@ function CountryItem({ country, groups, onRemove, onUpdateNotes, onUpdateCountry
         <div className="flex flex-wrap gap-1 mt-2">
           <button
             className={`px-2 py-1 text-xs rounded border ${!country.group_id ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}
-            onClick={() => { onUpdateCountryGroup(country.country_code, null); setShowGroupSelect(false) }}
+            onClick={() => { onUpdateCountryGroup(key, null); setShowGroupSelect(false) }}
           >
             None
           </button>
@@ -425,7 +443,7 @@ function CountryItem({ country, groups, onRemove, onUpdateNotes, onUpdateCountry
             <button
               key={g.id}
               className={`px-2 py-1 text-xs rounded border flex items-center gap-1 ${country.group_id === g.id ? 'border-gray-800 bg-gray-100' : 'border-gray-200'}`}
-              onClick={() => { onUpdateCountryGroup(country.country_code, g.id); setShowGroupSelect(false) }}
+              onClick={() => { onUpdateCountryGroup(key, g.id); setShowGroupSelect(false) }}
             >
               <div className="w-2 h-2 rounded-full" style={{ backgroundColor: g.color }} />
               {g.name}
@@ -459,6 +477,18 @@ function CountryItem({ country, groups, onRemove, onUpdateNotes, onUpdateCountry
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Regions (US states), each with its own notes and group */}
+      {regions.map((region) => (
+        <CountryItem
+          key={rowKey(region)}
+          country={region}
+          groups={groups}
+          onRemove={onRemove}
+          onUpdateNotes={onUpdateNotes}
+          onUpdateCountryGroup={onUpdateCountryGroup}
+        />
+      ))}
     </div>
   )
 }

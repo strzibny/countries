@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
     const lists = all(
       `SELECT l.id, l.name, l.description, l.updated_at,
-              (SELECT count(*) FROM list_countries c WHERE c.list_id = l.id) AS country_count,
+              (SELECT count(DISTINCT c.country_code) FROM list_countries c WHERE c.list_id = l.id AND c.region_code IS NULL) AS country_count,
               coalesce(nullif(p.full_name, ''), 'Anonymous') AS owner_name
          FROM country_lists l
          LEFT JOIN profiles p ON p.id = l.user_id
