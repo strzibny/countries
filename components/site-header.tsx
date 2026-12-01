@@ -22,14 +22,17 @@ const getInitials = (name: string | null | undefined) => {
   return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 }
 
-/** Dark header of the Explore and API docs pages: logo, About, Public lists, account. */
-export function SiteHeader() {
+/**
+ * Dark header of the directory and API docs pages: logo, About, Public lists, account.
+ * `sticky` keeps it pinned to the top while the page scrolls.
+ */
+export function SiteHeader({ sticky = false }: { sticky?: boolean }) {
   const { user, profile, signOut } = useAuth()
   const [showAboutDialog, setShowAboutDialog] = useState(false)
 
   return (
     <>
-      <header>
+      <header className={sticky ? "sticky top-0 z-40 border-b border-white/10 bg-gray-900/95 backdrop-blur" : undefined}>
         <div className="flex h-16 items-center justify-between px-6">
           <div className="pt-2">
             <Link href="/" className="flex items-center gap-2">

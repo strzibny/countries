@@ -29,7 +29,7 @@ function Pre({ children }: { children: string }) {
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-8 space-y-4">
+    <section id={id} className="scroll-mt-24 space-y-4">
       <h2 className="text-xl font-semibold text-white">
         <a href={`#${id}`} className="hover:underline">{title}</a>
       </h2>
@@ -49,7 +49,7 @@ function Endpoint({
   id, method, path, title, children,
 }: { id: string; method: string; path: string; title: string; children: React.ReactNode }) {
   return (
-    <div id={id} className="scroll-mt-8 space-y-3 rounded-lg border border-white/10 bg-white/5 p-5">
+    <div id={id} className="scroll-mt-24 space-y-3 rounded-lg border border-white/10 bg-white/5 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded px-2 py-0.5 font-mono text-xs font-semibold ${METHOD_COLORS[method]}`}>{method}</span>
         <code className="font-mono text-sm text-white">{path}</code>
@@ -98,7 +98,7 @@ const NAV = [
 export default function ApiDocsPage() {
   return (
     <div className="min-h-screen bg-gray-900 text-white">
-      <SiteHeader />
+      <SiteHeader sticky />
 
       <div className="max-w-5xl mx-auto px-6 pt-12 text-center">
         <h1 className="text-3xl font-bold text-white mb-3">API</h1>
@@ -116,7 +116,7 @@ export default function ApiDocsPage() {
 
       <div className="mx-auto flex max-w-5xl gap-10 px-6 py-12">
         <nav className="hidden w-44 shrink-0 md:block">
-          <ul className="sticky top-8 space-y-2 text-sm">
+          <ul className="sticky top-24 space-y-2 text-sm">
             {NAV.map(([id, label]) => (
               <li key={id}>
                 <a href={`#${id}`} className="text-white/60 hover:text-white transition-colors">{label}</a>
