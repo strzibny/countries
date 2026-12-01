@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { readJson } from '@/lib/api'
 import { all, get, isUniqueViolation, now } from '@/lib/db'
-import { checkRegion, userOwnsList } from '@/lib/lists'
+import { checkRegion, listGroups, resolveGroup, userOwnsList } from '@/lib/lists'
 import { hasRegions } from '@/lib/regions'
 import { requireUser } from '@/lib/session'
 
@@ -49,6 +49,10 @@ export async function POST(request: Request, { params }: Params) {
     if (region.error) {
       return NextResponse.json({ error: region.error }, { status: 400 })
     }
+    const group = resolveGroup(listGroups(id), group_id, color)
+    if (group.error) {
+      return NextResponse.json({ error: group.error }, { status: 400 })
+    }
     // A region belongs to its country's row in the same group: the client adds that first
     if (region.regionCode && !get(
       'SELECT 1 FROM list_countries WHERE list_id = ? AND country_code = ? AND region_code IS NULL AND group_id IS ?',
@@ -70,7 +74,7 @@ export async function POST(request: Request, { params }: Params) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
         randomUUID(), id, String(country_code), region.regionCode, region.regionName ?? String(country_name),
-        notes || null, color || null, group_id || null, timestamp, timestamp,
+        notes || null, group.color, group.groupId, timestamp, timestamp,
       )
       return NextResponse.json({ country }, { status: 201 })
     } catch (error) {

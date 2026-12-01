@@ -162,3 +162,24 @@ export function globeColors<T extends GroupedRow>(rows: T[]): Record<string, str
 export function filterByGroup<T extends GroupedRow>(list: T[], groupId: string): T[] {
   return list.filter((s) => s.group_id === groupId)
 }
+
+/**
+ * Give every selection the color it must have: its group's, or DEFAULT_COLOR outside
+ * a group (countries have no color of their own; the API rejects any other). A
+ * selection whose group no longer exists becomes ungrouped, unless that row is
+ * already selected. For data saved by older versions of the app, which allowed both.
+ */
+export function withDerivedColors(list: UnsavedCountrySelection[], groups: CountryGroup[]): UnsavedCountrySelection[] {
+  const seen = new Set<string>()
+  const next: UnsavedCountrySelection[] = []
+  for (const s of list) {
+    const group = s.group_id ? groups.find((g) => g.id === s.group_id) : undefined
+    const groupId = group ? group.id : null
+    const color = group ? group.color : DEFAULT_COLOR
+    const row = s.group_id === groupId && s.color === color ? s : { ...s, group_id: groupId, color }
+    if (seen.has(rowKey(row))) continue
+    seen.add(rowKey(row))
+    next.push(row)
+  }
+  return next
+}

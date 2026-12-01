@@ -50,7 +50,7 @@ lists API below, not on `/api/auth/*`, and are rate limited to 100 requests a mi
 | PATCH | `/api/lists/:id` | update `name`, `description`, `groups`, `is_public`, `is_discoverable` |
 | DELETE | `/api/lists/:id` | delete |
 | GET | `/api/lists/:id/countries` | countries in a list |
-| POST | `/api/lists/:id/countries` | add (`country_code`, `country_name`, optional `region_code`, `notes`, `color`, `group_id`) |
+| POST | `/api/lists/:id/countries` | add (`country_code`, `country_name`, optional `region_code`, `notes`, `group_id`) |
 | PATCH | `/api/lists/:id/countries/:countryId` | update a country |
 | DELETE | `/api/lists/:id/countries/:countryId` | remove a country |
 
@@ -61,6 +61,24 @@ curl -H "x-api-key: $KEY" https://mycountrylist.com/api/lists
 User-facing docs: `/docs/api` (`app/docs/api/page.tsx`); keep it in sync when routes change.
 Routes authenticate with `requireUser()` from `lib/session.ts` (key or session) and parse bodies with
 `readJson()` from `lib/api.ts` (400 on invalid JSON).
+
+Countries have no color of their own: a country in a group has the group's color, any other
+`DEFAULT_COLOR`. The API rejects other colors (`resolveGroup()` in `lib/lists.ts`), and triggers in
+`db/migrations/007_country_colors.sql` enforce it in the database, along with: a country's `group_id`
+must be one of its list's groups, and a group with countries can't be removed (the API returns 409).
+
+## Tests
+
+```bash
+npm test             # once
+npm run test:watch
+```
+
+Vitest (`tests/`). Each test file gets its own SQLite database, migrated with `scripts/db-migrate.mjs`,
+and calls the route handlers directly with real API keys (only `next/headers` is stubbed,
+in `tests/setup.ts`). `tests/db` checks the migrations and triggers on in-memory databases,
+`tests/api` the lists API, `tests/lib` the shared helpers, `tests/scripts` the Supabase import.
+Vitest is pinned to 4.x because 5 needs Node 22.12+ (local Node is 20.10; the image uses 24).
 
 ## Deploying with Kamal
 

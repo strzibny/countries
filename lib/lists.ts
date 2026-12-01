@@ -1,5 +1,5 @@
-import { get, isUuid } from '@/lib/db'
-import type { CountryGroup } from '@/types/database'
+import { all, get, isUuid } from '@/lib/db'
+import { DEFAULT_COLOR, type CountryGroup } from '@/types/database'
 import { findRegion, regionParent } from '@/lib/regions'
 
 /**
@@ -43,4 +43,77 @@ export function checkRegion(countryCode: string, regionCode: unknown):
     return { regionCode: null, regionName: null, error: 'Unknown region' }
   }
   return { regionCode: region.code, regionName: region.name }
+}
+
+/** The list's groups, parsed from the JSON column (empty for an unknown list). */
+export function listGroups(listId: string): CountryGroup[] {
+  const row = get<{ groups: string }>('SELECT groups FROM country_lists WHERE id = ?', listId)
+  return row ? (JSON.parse(row.groups) as CountryGroup[]) : []
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
+
+/** Colors are stored as 6-digit hex, the format the app's palette and globe use. */
+export function isHexColor(value: unknown): value is string {
+  return typeof value === 'string' && HEX_COLOR.test(value)
+}
+
+/**
+ * Validate a list's groups from a request: each needs a unique id, a name and a hex
+ * color. db/migrations/007_country_colors.sql enforces what depends on them.
+ */
+export function parseGroups(input: unknown): { groups: CountryGroup[]; error?: string } {
+  if (input === undefined || input === null) return { groups: [] }
+  if (!Array.isArray(input)) return { groups: [], error: 'groups must be an array' }
+  const groups: CountryGroup[] = []
+  const ids = new Set<string>()
+  for (const g of input) {
+    if (!g || typeof g.id !== 'string' || !g.id.trim() || typeof g.name !== 'string' || !g.name.trim()) {
+      return { groups: [], error: 'Each group needs an id and a name' }
+    }
+    if (!isHexColor(g.color)) {
+      return { groups: [], error: `Group "${g.id}" needs a hex color like #22c55e` }
+    }
+    if (ids.has(g.id)) return { groups: [], error: `Duplicate group id "${g.id}"` }
+    ids.add(g.id)
+    groups.push({ id: g.id, name: g.name.trim(), color: g.color.toLowerCase() })
+  }
+  return { groups }
+}
+
+/** Groups that `groups` would drop although countries of the list are still in them. */
+export function groupsStillInUse(listId: string, groups: CountryGroup[]) {
+  const kept = new Set(groups.map((g) => g.id))
+  return all<{ group_id: string; count: number }>(
+    'SELECT group_id, count(*) AS count FROM list_countries WHERE list_id = ? AND group_id IS NOT NULL GROUP BY group_id',
+    listId,
+  ).filter((row) => !kept.has(row.group_id))
+}
+
+/**
+ * Countries have no color of their own: a country in a group is drawn in the group's
+ * color, any other in DEFAULT_COLOR (as in the app; triggers in migration 007 enforce
+ * it in the database). A `color` sent by a client is accepted only when it is that
+ * color, so the app can keep sending it; anything else is an error.
+ */
+export function resolveGroup(groups: CountryGroup[], groupId: unknown, color: unknown):
+  { groupId: string | null; color: string; error?: string } {
+  let resolved: { groupId: string | null; color: string }
+  if (groupId === undefined || groupId === null || groupId === '') {
+    resolved = { groupId: null, color: DEFAULT_COLOR }
+  } else {
+    const group = groups.find((g) => g.id === groupId)
+    if (!group) return { groupId: null, color: DEFAULT_COLOR, error: `Unknown group "${String(groupId)}"` }
+    resolved = { groupId: group.id, color: group.color.toLowerCase() }
+  }
+  if (color !== undefined && color !== null && color !== '' &&
+      (typeof color !== 'string' || color.toLowerCase() !== resolved.color)) {
+    return {
+      ...resolved,
+      error: resolved.groupId
+        ? `Countries can't have their own color: this one uses its group's color ${resolved.color}; recolor the group instead`
+        : `Countries can't have their own color: outside a group it's ${DEFAULT_COLOR}; put it in a group to color it`,
+    }
+  }
+  return resolved
 }

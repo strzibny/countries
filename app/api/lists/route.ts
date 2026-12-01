@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { readJson } from '@/lib/api'
 import { all, db, get, now } from '@/lib/db'
-import { checkRegion, toList, type ListRow } from '@/lib/lists'
+import { checkRegion, parseGroups, resolveGroup, toList, type ListRow } from '@/lib/lists'
 import { hasRegions } from '@/lib/regions'
 import { requireUser } from '@/lib/session'
 
@@ -51,6 +51,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 })
     }
 
+    const parsed = parseGroups(groups)
+    if (parsed.error) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
+    }
+    const listGroups = parsed.groups
+    // Unknown groups and invalid colors fail the whole request rather than being skipped
+    for (const c of Array.isArray(countries) ? (countries as NewCountry[]) : []) {
+      const error = c && resolveGroup(listGroups, c.group_id, c.color).error
+      if (error) {
+        return NextResponse.json({ error: `${c.country_code ?? 'Country'}: ${error}` }, { status: 400 })
+      }
+    }
+
     const createList = db.transaction(() => {
       const timestamp = now()
       const list = get<ListRow>(
@@ -58,7 +71,7 @@ export async function POST(request: Request) {
          VALUES (?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
         randomUUID(), user.id, name.trim(), description?.trim() || null,
-        JSON.stringify(Array.isArray(groups) ? groups : []), timestamp, timestamp,
+        JSON.stringify(listGroups), timestamp, timestamp,
       )!
 
       if (Array.isArray(countries)) {
@@ -82,9 +95,10 @@ export async function POST(request: Request) {
             seenCountries.add(c.country_code!)
             countryRows.add(groupKey)
           }
+          const group = resolveGroup(listGroups, c.group_id, c.color)
           insert.run(
             randomUUID(), list.id as string, c.country_code!, region.regionCode, region.regionName ?? c.country_name!,
-            c.notes || null, c.color || null, c.group_id || null, timestamp, timestamp,
+            c.notes || null, group.color, group.groupId, timestamp, timestamp,
           )
         }
       }

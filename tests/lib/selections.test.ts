@@ -1,0 +1,40 @@
+import { describe, expect, test } from 'vitest'
+import { DEFAULT_COLOR, type UnsavedCountrySelection } from '@/types/database'
+import { addSelection, setSelectionGroup, withDerivedColors } from '@/lib/selections'
+
+const a = { id: 'a', name: 'A', color: '#22c55e' }
+const b = { id: 'b', name: 'B', color: '#3b82f6' }
+const row = (country_code: string, group_id: string | null, color: string, region_code: string | null = null):
+  UnsavedCountrySelection => ({ country_code, region_code, country_name: country_code, notes: '', color, group_id })
+
+describe('the editor gives countries their group’s color', () => {
+  test('adding to a group, or to none', () => {
+    expect(addSelection([], { countryCode: 'FR', countryName: 'France' }, a)[0].color).toBe(a.color)
+    expect(addSelection([], { countryCode: 'FR', countryName: 'France' }, null)[0].color).toBe(DEFAULT_COLOR)
+  })
+  test('moving between groups, or out of one', () => {
+    const list = [row('FR', 'a', a.color)]
+    expect(setSelectionGroup(list, 'FR', b)[0]).toMatchObject({ group_id: 'b', color: b.color })
+    expect(setSelectionGroup(list, 'FR', null)[0]).toMatchObject({ group_id: null, color: DEFAULT_COLOR })
+  })
+  test('moving the US moves its states, recolored', () => {
+    const list = [row('US', 'a', a.color), row('US', 'a', a.color, 'US-TX')]
+    expect(setSelectionGroup(list, 'US@a', b).map((s) => [s.region_code, s.group_id, s.color]))
+      .toEqual([[null, 'b', b.color], ['US-TX', 'b', b.color]])
+  })
+})
+
+describe('withDerivedColors (selections saved by older versions)', () => {
+  test('replaces colors of their own with the group’s or the default', () => {
+    const fixed = withDerivedColors([row('FR', 'a', '#000000'), row('DE', null, '#3b82f6'), row('IT', null, '#fb923c')], [a])
+    expect(fixed.map((s) => s.color)).toEqual([a.color, DEFAULT_COLOR, DEFAULT_COLOR])
+  })
+  test('ungroups selections whose group is gone, dropping one that is then a duplicate', () => {
+    const fixed = withDerivedColors([row('FR', 'gone', '#000000'), row('US', null, DEFAULT_COLOR), row('US', 'gone', a.color)], [a])
+    expect(fixed).toEqual([row('FR', null, DEFAULT_COLOR), row('US', null, DEFAULT_COLOR)])
+  })
+  test('keeps selections that are already right as they are', () => {
+    const list = [row('FR', 'a', a.color)]
+    expect(withDerivedColors(list, [a])[0]).toBe(list[0])
+  })
+})

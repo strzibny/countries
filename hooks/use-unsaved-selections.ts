@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useEffect, useCallback } from 'react'
-import { UnsavedCountrySelection, CountryGroup, DEFAULT_COLOR, LEGACY_DEFAULT_COLOR } from '@/types/database'
+import { UnsavedCountrySelection, CountryGroup } from '@/types/database'
 import { rowKey } from '@/lib/regions'
 import {
   addSelection, ensureRegionParents, hasSelection, removeGroupSelections, removeSelection, setSelectionGroup, updateSelection,
-  type SelectionTarget,
+  type SelectionTarget, withDerivedColors,
 } from '@/lib/selections'
 
 const STORAGE_KEY = 'unsaved_country_selections'
@@ -19,16 +19,18 @@ export function useUnsavedSelections() {
   // Load from localStorage on mount
   useEffect(() => {
     try {
+      const storedGroups = localStorage.getItem(GROUPS_STORAGE_KEY)
+      const parsedGroups: CountryGroup[] = storedGroups ? JSON.parse(storedGroups) : []
+      if (storedGroups) {
+        setGroups(parsedGroups)
+      }
       const storedSelections = localStorage.getItem(STORAGE_KEY)
       if (storedSelections) {
         const parsed: UnsavedCountrySelection[] = JSON.parse(storedSelections)
-        // Selections stored before the default color changed
-        // and states stored before they were picked per group (each needs its country in its group)
-        setSelections(ensureRegionParents(parsed.map(s => !s.group_id && s.color === LEGACY_DEFAULT_COLOR ? { ...s, color: DEFAULT_COLOR } : s)))
-      }
-      const storedGroups = localStorage.getItem(GROUPS_STORAGE_KEY)
-      if (storedGroups) {
-        setGroups(JSON.parse(storedGroups))
+        // Selections stored by older versions may have colors of their own (e.g. the old
+        // blue default), and states stored before they were picked per group need their
+        // country in their group
+        setSelections(ensureRegionParents(withDerivedColors(parsed, parsedGroups)))
       }
     } catch (error) {
       console.error('Error loading unsaved data:', error)

@@ -50,7 +50,7 @@ const insertCountry = db.prepare(`
   INSERT INTO list_countries (id, list_id, country_code, country_name, notes, color, group_id, created_at, updated_at)
   VALUES (@id, @list_id, @country_code, @country_name, @notes, @color, @group_id, @created_at, @updated_at)`)
 
-const report = { skipped: [], usersWithoutGoogle: [] }
+const report = { skipped: [], restoredGroups: [], usersWithoutGoogle: [] }
 
 const run = db.transaction(() => {
   const existing = db.prepare('SELECT count(*) FROM profiles').pluck().get()
@@ -96,6 +96,24 @@ const run = db.transaction(() => {
     }
   }
 
+  // Groups as db/migrations/007_country_colors.sql keeps them: 6-digit hex colors, and
+  // a group for every group_id a country uses. A group deleted in Supabase while
+  // countries were still in it comes back as "Restored group" (ungrouping could
+  // collide with the country's ungrouped row).
+  const hexOrDefault = (color) =>
+    typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : '#ef4444'
+  const groupsOf = (l) => {
+    const groups = (Array.isArray(l.groups) ? l.groups : [])
+      .map((g) => ({ ...g, id: String(g?.id), color: hexOrDefault(g?.color) }))
+    for (const c of data.list_countries) {
+      const groupId = c.group_id == null ? null : String(c.group_id)
+      if (c.list_id !== l.id || !groupId || groups.some((g) => g.id === groupId)) continue
+      groups.push({ id: groupId, name: 'Restored group', color: hexOrDefault(c.color) })
+      report.restoredGroups.push(`list ${l.id}: group ${groupId}`)
+    }
+    return groups
+  }
+
   const listIds = new Set()
   for (const l of data.country_lists) {
     if (!userIds.has(l.user_id)) {
@@ -108,7 +126,7 @@ const run = db.transaction(() => {
       user_id: l.user_id,
       name: l.name,
       description: blankToNull(l.description),
-      groups: JSON.stringify(Array.isArray(l.groups) ? l.groups : []),
+      groups: JSON.stringify(groupsOf(l)),
       is_public: isPublic,
       is_discoverable: isPublic && l.is_discoverable ? 1 : 0,
       created_at: iso(l.created_at, now),
@@ -128,8 +146,8 @@ const run = db.transaction(() => {
       country_code: String(c.country_code).trim().toUpperCase(),
       country_name: c.country_name,
       notes: blankToNull(c.notes),
-      // The default color changed from blue to red (see db/migrations/002_default_color.sql)
-      color: !c.group_id && c.color === '#3b82f6' ? '#ef4444' : blankToNull(c.color),
+      // Triggers in 007 set the color from the group (or the default) whatever is passed
+      color: null,
       group_id: c.group_id == null ? null : String(c.group_id),
       created_at: iso(c.created_at, now),
       updated_at: iso(c.updated_at ?? c.created_at, now),
@@ -150,6 +168,9 @@ const run = db.transaction(() => {
   })
   console.log(`Google accounts linked: ${counts.google_accounts}`)
   if (report.skipped.length) console.warn('! Skipped:', report.skipped)
+  if (report.restoredGroups.length) {
+    console.warn('! Groups deleted while countries were still in them, restored as "Restored group":', report.restoredGroups)
+  }
   if (report.usersWithoutGoogle.length) {
     console.warn('! No Google id found; these users get linked by email on first sign-in:', report.usersWithoutGoogle)
   }

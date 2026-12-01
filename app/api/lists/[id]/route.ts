@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { readJson } from '@/lib/api'
 import { all, get, isUuid, now, run, type Param } from '@/lib/db'
-import { toList, type ListRow } from '@/lib/lists'
+import { groupsStillInUse, parseGroups, toList, type ListRow } from '@/lib/lists'
 import { requireUser } from '@/lib/session'
 
 type Params = { params: Promise<{ id: string }> }
@@ -56,6 +56,22 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
+    const parsed = parseGroups(groups)
+    if (groups !== undefined) {
+      if (parsed.error) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 })
+      }
+      // Removing a group doesn't silently drop or ungroup its countries
+      const inUse = groupsStillInUse(id, parsed.groups)
+      if (inUse.length > 0) {
+        const which = inUse.map((g) => `"${g.group_id}" (${g.count})`).join(', ')
+        return NextResponse.json(
+          { error: `Remove or move the countries in group ${which} before removing the group` },
+          { status: 409 },
+        )
+      }
+    }
+
     // Discoverable requires the list to be (or become) public
     if (is_discoverable === true && is_public !== true && current.is_public !== 1) {
       return NextResponse.json(
@@ -73,7 +89,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
     if (name !== undefined) set('name', name.trim())
     if (description !== undefined) set('description', description?.trim() || null)
-    if (groups !== undefined) set('groups', JSON.stringify(Array.isArray(groups) ? groups : []))
+    if (groups !== undefined) set('groups', JSON.stringify(parsed.groups))
     if (is_public !== undefined) set('is_public', is_public ? 1 : 0)
     // Making a list private also makes it undiscoverable
     if (is_public === false) set('is_discoverable', 0)
@@ -85,6 +101,7 @@ export async function PATCH(request: Request, { params }: Params) {
     }
 
     set('updated_at', now())
+    // A recolored group recolors its countries: country_lists_groups_recolor (migration 007)
     const list = get<ListRow>(
       `UPDATE country_lists SET ${sets.join(', ')} WHERE id = ? AND user_id = ? RETURNING *`,
       ...values, id, user.id,

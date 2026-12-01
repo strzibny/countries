@@ -155,10 +155,10 @@ Authorization: Bearer mcl_your_key
             </p>
             <Pre>{`{ "error": "List not found" }`}</Pre>
             <Fields rows={[
-              ['400', 'Bad Request', 'The body isn\'t a JSON object, or a field is missing or invalid.'],
+              ['400', 'Bad Request', 'The body isn\'t a JSON object, a field is missing or invalid, or a group_id isn\'t one of the list\'s groups.'],
               ['401', 'Unauthorized', 'No key, or the key is invalid, revoked or expired.'],
               ['404', 'Not Found', 'The list or country doesn\'t exist, or isn\'t yours.'],
-              ['409', 'Conflict', 'The country is already in the list.'],
+              ['409', 'Conflict', 'The country is already in the list, or a group you\'re removing still has countries.'],
               ['429', 'Too Many Requests', <>Over the rate limit. Wait the number of seconds in the <Code>Retry-After</Code> header.</>],
             ]} />
             <p className="text-white/70">
@@ -184,9 +184,9 @@ Authorization: Bearer mcl_your_key
 
             <h3 className="pt-2 font-semibold">Group</h3>
             <Fields rows={[
-              ['id', 'string', 'Any unique string you choose; countries refer to it as group_id.'],
+              ['id', 'string', 'Any string you choose, unique within the list; countries refer to it as group_id.'],
               ['name', 'string', 'Shown in the legend.'],
-              ['color', 'string', <>Hex color, e.g. <Code>#22c55e</Code>. Countries in the group are drawn in it.</>],
+              ['color', 'string', <>6-digit hex color, e.g. <Code>#22c55e</Code>. Countries in the group always have this color and change with it.</>],
             ]} />
 
             <h3 className="pt-2 font-semibold">Country</h3>
@@ -198,7 +198,7 @@ Authorization: Bearer mcl_your_key
               ['region_code', 'string | null', <>ISO 3166-2 code for a US state, e.g. <Code>US-TX</Code>. <Code>null</Code> for the country itself.</>],
               ['country_name', 'string', 'Display name. For a state, the state\'s name.'],
               ['notes', 'string | null', 'Your notes.'],
-              ['color', 'string | null', 'Hex color for a country outside any group.'],
+              ['color', 'string', <>The color it&apos;s drawn in, set for you: its group&apos;s color, or <Code>#ef4444</Code> outside a group. Countries have no color of their own.</>],
               ['group_id', 'string | null', 'Id of one of the list\'s groups, or null.'],
               ['created_at, updated_at', 'string', 'ISO 8601 timestamps in UTC.'],
             ]} />
@@ -246,7 +246,7 @@ curl -X POST ${BASE_URL}/api/lists \\
               <Fields rows={[
                 ['name', 'string', 'New name. Can\'t be blank.'],
                 ['description', 'string | null', 'New description; empty or null clears it.'],
-                ['groups', 'Group[]', 'Replaces all groups.'],
+                ['groups', 'Group[]', 'Replaces all groups. Each needs a unique id, a name and a hex color; countries follow a group\'s new color. A group that still has countries can\'t be removed (409): remove or move them first.'],
                 ['is_public', 'boolean', 'Share by link. Setting it to false also makes the list undiscoverable.'],
                 ['is_discoverable', 'boolean', 'Show on the Explore page. The list must be public, or become public in the same request.'],
               ]} />
@@ -275,8 +275,7 @@ curl -X PATCH ${BASE_URL}/api/lists/5aa682a2-… \\
                 ['country_name', 'string', 'Required. Display name.'],
                 ['region_code', 'string', <>Optional. A US state; see <a href="#regions" className="text-blue-400 hover:text-blue-300 hover:underline">US states</a>.</>],
                 ['notes', 'string', 'Optional.'],
-                ['color', 'string', 'Optional hex color.'],
-                ['group_id', 'string', 'Optional id of one of the list\'s groups.'],
+                ['group_id', 'string', 'Optional id of one of the list\'s groups; an unknown id is a 400.'],
               ]} />
               <Pre>{`
 curl -X POST ${BASE_URL}/api/lists/5aa682a2-…/countries \\
@@ -293,8 +292,12 @@ curl -X POST ${BASE_URL}/api/lists/5aa682a2-…/countries \\
             <Endpoint id="update-country" method="PATCH" path="/api/lists/:id/countries/:countryId" title="Update a country">
               <p>
                 <Code>:countryId</Code> is the row&apos;s <Code>id</Code>, not its country code. Send any of
-                <Code>notes</Code>, <Code>color</Code> and <Code>group_id</Code>; <Code>null</Code> or an empty
-                string clears a field. Returns <Code>{'{ "country": Country }'}</Code>.
+                <Code>notes</Code> and <Code>group_id</Code>; <Code>null</Code> or an empty string clears a
+                field. Moving a country into a group gives it the group&apos;s color, and out of one the
+                default color. To change a country&apos;s color, move it to another group or recolor its group:
+                sending a <Code>color</Code> other than the one it gets anyway is a <Code>400</Code>.
+                US rows change group by removing and adding them.
+                Returns <Code>{'{ "country": Country }'}</Code>.
               </p>
             </Endpoint>
 

@@ -30,7 +30,7 @@ import { ALL_COUNTRIES } from '@/lib/countries'
 import { countCountries, hasRegions, REGION_COUNTRIES, regionNoun, rowKey, rowKeyOf, selectionKey } from '@/lib/regions'
 import {
   addSelection, ensureRegionParents, filterByGroup, globeColors, groupSection, hasSelection, removeGroupSelections, removeSelection,
-  setSelectionGroup, targetName, updateSelection, type SelectionTarget,
+  setSelectionGroup, targetName, updateSelection, withDerivedColors, type SelectionTarget,
 } from '@/lib/selections'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Input } from '@/components/ui/input'
@@ -196,44 +196,58 @@ export default function Home() {
         body: JSON.stringify(country),
       })
 
-      // Removals first (deleting a country row also deletes its regions in that group),
-      // then countries, then regions: the API wants a region's country in its group first
+      const check = async (request: Promise<Response>) => {
+        const response = await request
+        if (!response.ok) {
+          const data = await response.json().catch(() => null)
+          throw new Error(data?.error || 'Failed to save changes')
+        }
+        return response
+      }
+
+      const saveGroups = (groups: CountryGroup[]) => check(fetch(`/api/lists/${editingListId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ groups }),
+      }))
+      // The API only takes countries in groups the list has, and won't remove a group
+      // that still has countries. So: removals, then the groups (keeping removed ones
+      // until countries have moved out of them), then countries, then drop removed groups.
+      const removedGroups = (selectedList.groups || []).filter(g => !editGroups.some(e => e.id === g.id))
+
+      // Deleting a country row also deletes its regions in that group
       await Promise.all(toRemove.map(country =>
-        fetch(`/api/lists/${editingListId}/countries/${country.id}`, { method: 'DELETE' })))
-      await Promise.all(toAdd.filter(c => !c.region_code).map(post))
+        check(fetch(`/api/lists/${editingListId}/countries/${country.id}`, { method: 'DELETE' }))))
+      await saveGroups([...editGroups, ...removedGroups])
+      // Countries before regions: the API wants a region's country in its group first
+      await Promise.all(toAdd.filter(c => !c.region_code).map(c => check(post(c))))
       for (const country of toAdd.filter(c => c.region_code)) {
-        operations.push(post(country))
+        operations.push(check(post(country)))
       }
 
       for (const country of toUpdate) {
         const existing = saved.get(rowKey(country))
         if (existing) {
           operations.push(
-            fetch(`/api/lists/${editingListId}/countries/${existing.id}`, {
+            check(fetch(`/api/lists/${editingListId}/countries/${existing.id}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ notes: country.notes, color: country.color, group_id: country.group_id }),
-            })
+            }))
           )
         }
       }
 
-      // Also save the groups
-      operations.push(
-        fetch(`/api/lists/${editingListId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ groups: editGroups }),
-        })
-      )
-
       await Promise.all(operations)
+      if (removedGroups.length > 0) await saveGroups(editGroups)
       toast({ title: 'Changes saved' })
       fetchLists()
       fetchListDetail(editingListId)
     } catch (error) {
       console.error('Error saving changes:', error)
-      toast({ title: 'Error', description: 'Failed to save changes', variant: 'destructive' })
+      toast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to save changes', variant: 'destructive' })
+      // Some requests may have gone through; show what was actually saved
+      fetchListDetail(editingListId)
     } finally {
       setIsSavingChanges(false)
     }
@@ -344,7 +358,7 @@ export default function Home() {
         body: JSON.stringify({
           name,
           description,
-          countries: selections,
+          countries: withDerivedColors(selections, groups),
           groups: groups,
         }),
       })

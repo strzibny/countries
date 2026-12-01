@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { readJson } from '@/lib/api'
 import { db, get, isUuid, now, run, type Param } from '@/lib/db'
-import { userOwnsList } from '@/lib/lists'
+import { listGroups, resolveGroup, userOwnsList } from '@/lib/lists'
 import { hasRegions } from '@/lib/regions'
 import { requireUser } from '@/lib/session'
 
@@ -24,23 +24,35 @@ export async function PATCH(request: Request, { params }: Params) {
     if (body instanceof Response) return body
     const { notes, color, group_id } = body
 
-    // The US and its states have a row per group; moving one between groups is a delete
-    // and an add (the client does that), since its states must follow their country row
-    if (group_id !== undefined) {
-      const row = get<{ country_code: string; group_id: string | null }>(
-        'SELECT country_code, group_id FROM list_countries WHERE id = ? AND list_id = ?', countryId, id,
-      )
-      if (row && hasRegions(row.country_code) && (group_id || null) !== row.group_id) {
-        return NextResponse.json({ error: 'Change the group by removing and adding the row' }, { status: 400 })
-      }
+    const row = get<{ country_code: string; group_id: string | null }>(
+      'SELECT country_code, group_id FROM list_countries WHERE id = ? AND list_id = ?', countryId, id,
+    )
+    if (!row) {
+      return NextResponse.json({ error: 'Country not found' }, { status: 404 })
     }
 
     const sets: string[] = []
     const values: Param[] = []
-    for (const [column, value] of [['notes', notes], ['color', color], ['group_id', group_id]] as const) {
-      if (value === undefined) continue
+    const set = (column: string, value: Param) => {
       sets.push(`${column} = ?`)
-      values.push(value ? String(value) : null)
+      values.push(value)
+    }
+
+    if (notes !== undefined) set('notes', notes ? String(notes) : null)
+
+    if (group_id !== undefined || color !== undefined) {
+      // The color follows the (new or current) group; a different one is rejected
+      const group = resolveGroup(listGroups(id), group_id !== undefined ? group_id : row.group_id, color)
+      if (group.error) {
+        return NextResponse.json({ error: group.error }, { status: 400 })
+      }
+      // The US and its states have a row per group; moving one between groups is a delete
+      // and an add (the client does that), since its states must follow their country row
+      if (hasRegions(row.country_code) && group.groupId !== row.group_id) {
+        return NextResponse.json({ error: 'Change the group by removing and adding the row' }, { status: 400 })
+      }
+      set('group_id', group.groupId)
+      set('color', group.color)
     }
 
     let country
