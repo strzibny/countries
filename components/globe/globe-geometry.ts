@@ -1,5 +1,5 @@
 import { geoBounds, geoContains } from 'd3-geo'
-import { GLOBE, hexToRgb, srgbToLinear } from './globe-theme'
+import { GLOBE, hexToRgb, srgbToLinear, type Palette } from './globe-theme'
 
 // ---------------------------------------------------------------- data types
 
@@ -159,10 +159,56 @@ export interface CountryMeshes {
   /** Entry keys making up a target: a key itself, or all regions of a country code drawn as regions. */
   keysFor(target: string): string[]
   entry(key: string): CountryEntry | undefined
-  /** Fill an entry with one color; hover lightens it. */
-  setColor(key: string, hex: string, hover?: boolean): void
+  /** Fill an entry with its colors (several are drawn as stripes); hover lightens them. */
+  setColor(key: string, palette: Palette, hover?: boolean): void
   commitColors(): void
   dispose(): void
+}
+
+/**
+ * Land fill: each fragment takes its entry's colors from the palette texture. With
+ * several colors it picks one by diagonal stripe (lng + lat), blending a pixel at
+ * stripe edges so they don't look jagged. One color is a plain fill.
+ */
+const LAND_SHADER = {
+  vertexShader: /* glsl */ `
+    attribute float entry;
+    varying vec3 vPosition;
+    flat varying int vEntry;
+    void main() {
+      vPosition = position;
+      vEntry = int(entry + 0.5);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D palette;
+    uniform float stripeWidth;
+    varying vec3 vPosition;
+    flat varying int vEntry;
+    void main() {
+      vec4 first = texelFetch(palette, ivec2(0, vEntry), 0);
+      int count = int(first.a + 0.5);
+      vec3 color = first.rgb;
+      if (count > 1) {
+        // Same lng/lat as toLngLat() in globe-geometry.ts
+        float r = length(vPosition);
+        float lat = 90.0 - degrees(acos(clamp(vPosition.y / r, -1.0, 1.0)));
+        float lng = 90.0 - degrees(atan(vPosition.z, vPosition.x));
+        if (lng > 180.0) lng -= 360.0;
+        float t = (lng + lat) / stripeWidth;
+        float band = floor(t);
+        int index = int(mod(band, float(count)));
+        int previous = int(mod(band - 1.0, float(count)));
+        vec3 current = texelFetch(palette, ivec2(index, vEntry), 0).rgb;
+        vec3 before = texelFetch(palette, ivec2(previous, vEntry), 0).rgb;
+        float edge = min(fwidth(t), 0.5);
+        color = mix(before, current, smoothstep(0.0, edge, fract(t)));
+      }
+      gl_FragColor = vec4(color, 1.0);
+      #include <colorspace_fragment>
+    }
+  `,
 }
 
 const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -186,8 +232,10 @@ function pushSegment(out: number[], a: number[], b: number[], r: number) {
 }
 
 /**
- * Build all countries as ONE merged mesh (per-vertex colors) and all borders as ONE
- * line mesh. Work is chunked so building doesn't freeze the page.
+ * Build all countries as ONE merged mesh and all borders as ONE line mesh. Each vertex
+ * knows its entry; each entry's colors are a row of a small texture (see LAND_SHADER),
+ * so recoloring a country rewrites a few texels. Work is chunked so building doesn't
+ * freeze the page.
  *
  * `regions` maps a country code to its regions' GeoJSON (e.g. US -> states). Such a
  * country is filled from its regions, one entry per region keyed by ISO 3166-2, so a
@@ -283,20 +331,31 @@ export async function buildCountryMeshes(geo: GeoJSON, regions: Record<string, G
   let p = 0
   for (const chunk of positionChunks) { positions.set(chunk, p); p += chunk.length }
 
-  const colors = new Float32Array(vertexCount * 3)
+  // Which entry (palette row) each vertex belongs to
+  const entryIndex = new Float32Array(vertexCount)
+  entries.forEach((e, i) => entryIndex.fill(i, e.start, e.start + e.count))
+
+  // Row per entry: RGB of up to maxStripeColors colors (linear), the count in the first alpha
+  const width = GLOBE.maxStripeColors
+  const paletteData = new Float32Array(width * entries.length * 4)
+  const palette = new THREE.DataTexture(paletteData, width, entries.length, THREE.RGBAFormat, THREE.FloatType)
+  palette.magFilter = palette.minFilter = THREE.NearestFilter
+  palette.needsUpdate = true
 
   const landGeometry = new THREE.BufferGeometry()
-  const colorAttr = new THREE.BufferAttribute(colors, 3)
-  colorAttr.setUsage(THREE.DynamicDrawUsage)
   landGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  landGeometry.setAttribute('color', colorAttr)
+  landGeometry.setAttribute('entry', new THREE.BufferAttribute(entryIndex, 1))
   landGeometry.computeBoundingSphere()
 
   const land = new THREE.Mesh(
     landGeometry,
     // Unlit, so countries show their exact color (lighting pushed red toward orange).
     // DoubleSide: earcut's winding isn't consistent; the far side is hidden by the ocean.
-    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    new THREE.ShaderMaterial({
+      ...LAND_SHADER,
+      uniforms: { palette: { value: palette }, stripeWidth: { value: GLOBE.stripeWidthDegrees } },
+      side: THREE.DoubleSide,
+    }),
   )
 
   const borderGeometry = new THREE.BufferGeometry()
@@ -315,6 +374,7 @@ export async function buildCountryMeshes(geo: GeoJSON, regions: Record<string, G
   regionBorders.visible = false
 
   const byKey = new Map(entries.map((e) => [e.key, e]))
+  const rowOf = new Map(entries.map((e, i) => [e.key, i]))
   const keysByCode = new Map<string, string[]>()
   for (const e of entries) {
     if (!e.region) continue
@@ -329,17 +389,18 @@ export async function buildCountryMeshes(geo: GeoJSON, regions: Record<string, G
     entries,
     keysFor: (target) => (byKey.has(target) ? [target] : keysByCode.get(target) ?? []),
     entry: (key) => byKey.get(key),
-    setColor(key, hex, hover = false) {
-      const e = byKey.get(key)
-      if (!e) return
-      const [r, g, b] = hexToRgb(hex).map((c) => lighten(c, hover))
-      for (let i = e.start; i < e.start + e.count; i++) {
-        colors[i * 3] = r; colors[i * 3 + 1] = g; colors[i * 3 + 2] = b
-      }
+    setColor(key, colors, hover = false) {
+      const row = rowOf.get(key)
+      if (row === undefined) return
+      const used = colors.slice(0, width)
+      used.forEach((hex, i) => {
+        const [r, g, b] = hexToRgb(hex).map((c) => lighten(c, hover))
+        paletteData.set([r, g, b, i === 0 ? used.length : 1], (row * width + i) * 4)
+      })
     },
-    commitColors() { colorAttr.needsUpdate = true },
+    commitColors() { palette.needsUpdate = true },
     dispose() {
-      landGeometry.dispose(); land.material.dispose()
+      landGeometry.dispose(); land.material.dispose(); palette.dispose()
       borderGeometry.dispose(); borders.material.dispose()
       regionBorderGeometry.dispose(); regionBorders.material.dispose()
     },

@@ -29,24 +29,36 @@ export const GLOBE = {
   // the globe's edge, so no visible elevation.
   oceanRadius: 0.995,
   borderAltitude: 0.002,        // lines have no thickness, so this never reads as elevation
+
+  // An area in several groups is striped in their colors, diagonally in lng/lat.
+  // 240 stripes around the globe (360 / 1.5) divides by 1-6 and 8 colors, so the
+  // pattern has no seam at the antimeridian (Alaska's Aleutians).
+  stripeWidthDegrees: 1.5,
+  maxStripeColors: 8,           // GROUP_COLORS has 8; more groups repeat colors anyway
 } as const
 
+/** Colors an area is drawn in: one, or several drawn as stripes (an area in several groups). */
+export type Palette = string[]
+
 /**
- * Display color for one globe entry: a country, or a region of a country drawn by
- * region (key 'US-TX', code 'US'). A selected region has its own color. When the
- * country is selected, its unselected regions are filled with the country's color if
- * no region is picked, or a light tint of it if some are.
+ * Display colors for one globe entry: a country, or a region of a country drawn by
+ * region (key 'US-TX', code 'US'). A selected region has its own colors. When the
+ * country is selected, its unselected regions are filled with the country's colors if
+ * no region is picked, or a light tint of them if some are.
  */
 export function colorForEntry(
   entry: { key: string; code: string; region: unknown },
   selected: Set<string>,
-  customColors: Record<string, string>,
+  customColors: Record<string, Palette>,
   countriesWithRegions: Set<string>,
-): string {
-  if (selected.has(entry.key)) return customColors[entry.key] || GLOBE.selectedDefault
-  if (!entry.region || !selected.has(entry.code)) return GLOBE.land
-  const countryColor = customColors[entry.code] || GLOBE.selectedDefault
-  return countriesWithRegions.has(entry.code) ? mixHex(countryColor, GLOBE.land, GLOBE.unpickedRegionTint) : countryColor
+): Palette {
+  const paletteOf = (key: string) => (customColors[key]?.length ? customColors[key] : [GLOBE.selectedDefault])
+  if (selected.has(entry.key)) return paletteOf(entry.key)
+  if (!entry.region || !selected.has(entry.code)) return [GLOBE.land]
+  const countryPalette = paletteOf(entry.code)
+  return countriesWithRegions.has(entry.code)
+    ? countryPalette.map((c) => mixHex(c, GLOBE.land, GLOBE.unpickedRegionTint))
+    : countryPalette
 }
 
 /** Codes of countries that have at least one selected region ('US-TX' -> 'US'). */
@@ -54,14 +66,6 @@ export function countriesWithSelectedRegions(selected: Set<string>): Set<string>
   const out = new Set<string>()
   for (const key of selected) if (key.includes('-')) out.add(key.split('-')[0])
   return out
-}
-
-/** Average of several colors (a country in several groups is drawn in a blend of their colors). */
-export function blendHex(colors: string[]): string {
-  if (colors.length <= 1) return colors[0] ?? GLOBE.selectedDefault
-  const sums = [0, 0, 0]
-  for (const c of colors) hexToRgb(c).forEach((v, i) => { sums[i] += v })
-  return `#${sums.map(v => Math.round(v / colors.length).toString(16).padStart(2, '0')).join('')}`
 }
 
 /** `amount` of a over b. */

@@ -38,3 +38,29 @@ describe('withDerivedColors (selections saved by older versions)', () => {
     expect(withDerivedColors(list, [a])[0]).toBe(list[0])
   })
 })
+
+describe('globeColors (what the globe draws)', () => {
+  test('one color per area, or each of its groups’ colors in list order for stripes', async () => {
+    const { globeColors } = await import('@/lib/selections')
+    const colors = globeColors([
+      row('FR', 'a', a.color),
+      row('US', 'b', b.color), row('US', 'a', a.color), row('US', 'b', b.color, 'US-TX'), row('US', 'a', a.color, 'US-TX'),
+      row('DE', null, DEFAULT_COLOR),
+    ])
+    expect(colors).toEqual({ FR: [a.color], US: [b.color, a.color], 'US-TX': [b.color, a.color], DE: [DEFAULT_COLOR] })
+  })
+})
+
+describe('colorForEntry', () => {
+  test('unpicked states of a striped US get a light tint of each stripe color', async () => {
+    const { colorForEntry, GLOBE } = await import('@/components/globe/globe-theme')
+    const colors = { US: [a.color, b.color], 'US-TX': [a.color] }
+    const selected = new Set(['US', 'US-TX'])
+    const withRegions = new Set(['US'])
+    expect(colorForEntry({ key: 'US-TX', code: 'US', region: {} }, selected, colors, withRegions)).toEqual([a.color])
+    const unpicked = colorForEntry({ key: 'US-CA', code: 'US', region: {} }, selected, colors, withRegions)
+    expect(unpicked).toHaveLength(2)
+    expect(unpicked).not.toContain(a.color)
+    expect(colorForEntry({ key: 'FR', code: 'FR', region: null }, selected, colors, withRegions)).toEqual([GLOBE.land])
+  })
+})

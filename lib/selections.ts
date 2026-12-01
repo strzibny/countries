@@ -4,7 +4,7 @@
 
 import { CountryGroup, DEFAULT_COLOR, UnsavedCountrySelection } from '@/types/database'
 import { hasRegions, removeSelection, rowKey, rowKeyOf, selectionKey } from '@/lib/regions'
-import { blendHex } from '@/components/globe/globe-theme'
+import type { Palette } from '@/components/globe/globe-theme'
 
 /** Something to add: a country, or a region of a country. */
 export interface SelectionTarget {
@@ -137,24 +137,18 @@ export function groupSection<T extends GroupedRow>(list: T[], groupId: string | 
 }
 
 /**
- * Globe colors by area key ('FR', 'US', 'US-TX'). A country in several groups (the US)
- * gets a blend of its groups' colors, which also tints its unpicked states; a state in
- * several groups is drawn in the first one's color.
+ * Globe colors by area key ('FR', 'US', 'US-TX'): the colors of the groups the area
+ * is in, in list order. An area in several groups (the US and its states can be) is
+ * drawn striped in them; a selected US also stripes its unpicked states, lightly.
  */
-export function globeColors<T extends GroupedRow>(rows: T[]): Record<string, string> {
-  const countryColors = new Map<string, string[]>()
-  const colors: Record<string, string> = {}
+export function globeColors<T extends GroupedRow>(rows: T[]): Record<string, Palette> {
+  const colors: Record<string, Palette> = {}
   for (const s of rows) {
+    const key = s.region_code || s.country_code
     const color = s.color || DEFAULT_COLOR
-    if (s.region_code) {
-      colors[s.region_code] ??= color
-    } else {
-      const list = countryColors.get(s.country_code) ?? []
-      if (!list.includes(color)) list.push(color)
-      countryColors.set(s.country_code, list)
-    }
+    const palette = (colors[key] ??= [])
+    if (!palette.includes(color)) palette.push(color)
   }
-  for (const [code, list] of countryColors) colors[code] = blendHex(list)
   return colors
 }
 

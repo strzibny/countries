@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { Plus, Minus, RotateCcw, Pause, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buildCountryMeshes, countryAt, toCartesian, type CountryMeshes, type GeoJSON } from './globe-geometry'
-import { GLOBE, colorForEntry, countriesWithSelectedRegions } from './globe-theme'
+import { GLOBE, colorForEntry, countriesWithSelectedRegions, type Palette } from './globe-theme'
 import { REGION_COUNTRIES, regionNoun } from '@/lib/regions'
 
 /** Interior region borders (US states) show while zoomed in, or when some regions are selected. */
@@ -21,8 +21,9 @@ function isWebGLAvailable(): boolean {
   }
 }
 
+/** Area key ('FR', 'US-TX') -> its colors; several are drawn as stripes. */
 interface CountryColorMap {
-  [countryCode: string]: string
+  [key: string]: Palette
 }
 
 interface GlobeViewerProps {
@@ -72,7 +73,7 @@ function paintEntries(
   meshes: CountryMeshes,
   keys: Iterable<string>,
   selected: Set<string>,
-  colors: Record<string, string>,
+  colors: CountryColorMap,
   hoverTarget: string | null,
 ) {
   const withRegions = countriesWithSelectedRegions(selected)
