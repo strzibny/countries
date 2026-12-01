@@ -27,10 +27,11 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { CountryListWithCount, CountryListWithCountries, UnsavedCountrySelection, CountryGroup, DEFAULT_COLOR, GROUP_COLORS } from '@/types/database'
 import { ALL_COUNTRIES } from '@/lib/countries'
-import { countCountries, hasRegions, REGION_COUNTRIES, regionNoun, rowKey, rowKeyOf, selectionKey } from '@/lib/regions'
+import { countCountries, REGION_COUNTRIES, regionNoun, rowKey, rowKeyOf, selectionKey } from '@/lib/regions'
 import {
   addSelection, ensureRegionParents, filterByGroup, globeColors, groupSection, hasSelection, removeGroupSelections, removeSelection,
-  groupsOfCountry, setSelectionGroup, toggleCountryGroup, updateSelection, withDerivedColors, type SelectionTarget,
+  addCountryToGroup, globeClickAction, groupsOfCountry, planListSave, searchCountries, setSelectionGroup, toggleCountryGroup,
+  updateSelection, withDerivedColors, type SelectionTarget,
 } from '@/lib/selections'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Input } from '@/components/ui/input'
@@ -178,17 +179,7 @@ export default function Home() {
 
     setIsSavingChanges(true)
     try {
-      // Diff against the saved rows by rowKey ('FR', 'US@<group>', 'US-TX@<group>'). For the
-      // US and its states, a group change is a different row: it's removed and added.
-      const saved = new Map(selectedList.countries.map(c => [rowKey(c), c]))
-      const newKeys = new Set(editSelections.map(rowKey))
-
-      const toAdd = editSelections.filter(s => !saved.has(rowKey(s)))
-      const toRemove = selectedList.countries.filter(c => !newKeys.has(rowKey(c)))
-      const toUpdate = editSelections.filter(s => {
-        const existing = saved.get(rowKey(s))
-        return existing && ((existing.notes || '') !== s.notes || existing.color !== s.color || (existing.group_id || null) !== s.group_id)
-      })
+      const plan = planListSave(selectedList.countries, editSelections, selectedList.groups || [], editGroups)
 
       const operations: Promise<Response>[] = []
       const post = (country: UnsavedCountrySelection) => fetch(`/api/lists/${editingListId}/countries`, {
@@ -211,36 +202,21 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ groups }),
       }))
-      // The API only takes countries in groups the list has, and won't remove a group
-      // that still has countries. So: removals, then the groups (keeping removed ones
-      // until countries have moved out of them), then countries, then drop removed groups.
-      const removedGroups = (selectedList.groups || []).filter(g => !editGroups.some(e => e.id === g.id))
-
-      // Deleting a country row also deletes its regions in that group
-      await Promise.all(toRemove.map(country =>
+      // In the order planListSave() describes (lib/selections.ts)
+      await Promise.all(plan.toRemove.map(country =>
         check(fetch(`/api/lists/${editingListId}/countries/${country.id}`, { method: 'DELETE' }))))
-      await saveGroups([...editGroups, ...removedGroups])
-      // Countries before regions: the API wants a region's country in its group first
-      await Promise.all(toAdd.filter(c => !c.region_code).map(c => check(post(c))))
-      for (const country of toAdd.filter(c => c.region_code)) {
-        operations.push(check(post(country)))
+      await saveGroups(plan.groupsDuring)
+      await Promise.all(plan.addCountries.map(c => check(post(c))))
+      for (const country of plan.addRegions) operations.push(check(post(country)))
+      for (const { id, body } of plan.updates) {
+        operations.push(check(fetch(`/api/lists/${editingListId}/countries/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })))
       }
-
-      for (const country of toUpdate) {
-        const existing = saved.get(rowKey(country))
-        if (existing) {
-          operations.push(
-            check(fetch(`/api/lists/${editingListId}/countries/${existing.id}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ notes: country.notes, color: country.color, group_id: country.group_id }),
-            }))
-          )
-        }
-      }
-
       await Promise.all(operations)
-      if (removedGroups.length > 0) await saveGroups(editGroups)
+      if (plan.groupsAfter) await saveGroups(plan.groupsAfter)
       toast({ title: 'Changes saved' })
       fetchLists()
       fetchListDetail(editingListId)
@@ -308,18 +284,10 @@ export default function Home() {
   }, [allSelections, addToActive])
 
   const handleCountryClick = useCallback((countryCode: string, countryName: string) => {
-    if (hasRegions(countryCode)) {
-      // States are picked per group: use the group filter's group, else ask (no groups: none)
-      if (activeGroups.length === 0) enterFocus(countryCode, countryName, null)
-      else if (activeGroup) enterFocus(countryCode, countryName, activeGroup)
-      else setPendingCountry({ countryCode, countryName, focusAfter: true })
-    } else if (activeGroup || activeGroups.length === 0) {
-      // A group picked on the left (or no groups at all): in or out of that one
-      toggleInActive(countryCode, countryName, activeGroup)
-    } else {
-      // All groups: choose which groups it's in
-      setPendingCountry({ countryCode, countryName })
-    }
+    const action = globeClickAction(countryCode, activeGroup, activeGroups.length)
+    if (action.kind === 'focus') enterFocus(countryCode, countryName, action.groupId)
+    else if (action.kind === 'toggle') toggleInActive(countryCode, countryName, action.groupId)
+    else setPendingCountry({ countryCode, countryName, focusAfter: action.kind === 'choose-focus-group' })
     setPanelView(editingListId ? 'list-detail' : 'selection')
   }, [activeGroups.length, activeGroup, enterFocus, toggleInActive, editingListId])
 
@@ -674,7 +642,8 @@ export default function Home() {
                 onAddGroup={addGroup}
                 onUpdateGroup={updateGroup}
                 onRemoveGroup={removeGroup}
-                onAddCountry={(code, name) => addCountry(code, name, null)}
+                addToGroup={activeGroups.find(g => g.id === activeGroup) ?? null}
+                onAddCountry={(code, name) => addCountry(code, name, activeGroup)}
                 onSave={handleSaveClick}
                 showSaveButton={selections.length > 0}
               />
@@ -745,6 +714,7 @@ export default function Home() {
             onClose={() => setPanelView('none')}
             onSave={handleSaveListChanges}
             isSaving={isSavingChanges}
+            addToGroup={editGroups.find(g => g.id === activeGroup) ?? null}
           />
         )}
 
@@ -837,6 +807,8 @@ interface ListDetailPanelProps {
   onClose: () => void
   onSave: () => void
   isSaving?: boolean
+  /** The group picked on the left: "Add country" adds to it (none: ungrouped). */
+  addToGroup?: CountryGroup | null
 }
 
 function ListDetailPanel({
@@ -849,6 +821,7 @@ function ListDetailPanel({
   onClose,
   onSave,
   isSaving = false,
+  addToGroup = null,
 }: ListDetailPanelProps) {
   const { toast } = useToast()
   const [showAddGroup, setShowAddGroup] = useState(false)
@@ -866,27 +839,14 @@ function ListDetailPanel({
   const [isPublic, setIsPublic] = useState(selectedList.is_public)
   const [isDiscoverable, setIsDiscoverable] = useState(selectedList.is_discoverable)
 
-  // Filter countries that aren't already selected
-  const availableCountries = useMemo(() => {
-    const selectedCodes = new Set(editSelections.filter(s => !s.region_code).map(s => s.country_code))
-    return ALL_COUNTRIES
-      .filter(c => !selectedCodes.has(c.code))
-      .filter(c =>
-        countrySearch.length === 0 ||
-        c.name.toLowerCase().includes(countrySearch.toLowerCase()) ||
-        c.code.toLowerCase().includes(countrySearch.toLowerCase())
-      )
-      .slice(0, 20)
-  }, [editSelections, countrySearch])
+  // Countries not yet in the group picked on the left (or, on "All", not in the list)
+  const availableCountries = useMemo(
+    () => searchCountries(editSelections, addToGroup?.id ?? null, countrySearch),
+    [editSelections, addToGroup, countrySearch],
+  )
 
   const handleAddCountry = (code: string, name: string) => {
-    setEditSelections(prev => [...prev, {
-      country_code: code,
-      country_name: name,
-      notes: '',
-      color: DEFAULT_COLOR,
-      group_id: null,
-    }])
+    setEditSelections(prev => addCountryToGroup(prev, { countryCode: code, countryName: name }, addToGroup))
     setShowAddCountry(false)
     setCountrySearch('')
   }
@@ -1002,7 +962,13 @@ function ListDetailPanel({
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="w-full h-8 text-xs justify-start">
               <Search className="h-3 w-3 mr-2" />
-              Add country...
+              {addToGroup ? (
+                <>
+                  Add country to
+                  <span className="ml-1.5 w-2 h-2 rounded-full" style={{ backgroundColor: addToGroup.color }} />
+                  <span className="ml-1 font-medium">{addToGroup.name}</span>
+                </>
+              ) : 'Add country...'}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-64 p-2" align="start">

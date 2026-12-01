@@ -5,7 +5,7 @@ import { UnsavedCountrySelection, CountryGroup } from '@/types/database'
 import { rowKey } from '@/lib/regions'
 import {
   addSelection, ensureRegionParents, hasSelection, removeGroupSelections, removeSelection, setSelectionGroup, updateSelection,
-  toggleCountryGroup, type SelectionTarget, withDerivedColors,
+  addCountryToGroup, toggleCountryGroup, type SelectionTarget, withDerivedColors,
 } from '@/lib/selections'
 
 const STORAGE_KEY = 'unsaved_country_selections'
@@ -97,9 +97,11 @@ export function useUnsavedSelections() {
     setSelections(prev => addSelection(prev, target, group))
   }, [groups])
 
+  /** Add a country to a group, or as ungrouped (see addCountryToGroup). */
   const addCountry = useCallback((countryCode: string, countryName: string, groupId: string | null = null) => {
-    addTarget({ countryCode, countryName }, groupId)
-  }, [addTarget])
+    const group = groupId ? groups.find(g => g.id === groupId) ?? null : null
+    setSelections(prev => addCountryToGroup(prev, { countryCode, countryName }, group))
+  }, [groups])
 
   /** Put a country in a group or take it out of it (see toggleCountryGroup). */
   const toggleGroup = useCallback((countryCode: string, countryName: string, groupId: string | null) => {

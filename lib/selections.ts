@@ -3,7 +3,8 @@
 // 'US-TX@<group>'); see lib/regions.ts for how countries with regions work per group.
 
 import { CountryGroup, DEFAULT_COLOR, UnsavedCountrySelection } from '@/types/database'
-import { removeSelection, rowKey, rowKeyOf } from '@/lib/regions'
+import { hasRegions, removeSelection, rowKey, rowKeyOf } from '@/lib/regions'
+import { ALL_COUNTRIES } from '@/lib/countries'
 import type { Palette } from '@/components/globe/globe-theme'
 
 /** Something to add: a country, or a region of a country. */
@@ -198,4 +199,105 @@ export function withDerivedColors(list: UnsavedCountrySelection[], groups: Count
     next.push(row)
   }
   return next
+}
+
+/** Add a country to a group (or as ungrouped) unless it's already there; see toggleCountryGroup. */
+export function addCountryToGroup(
+  list: UnsavedCountrySelection[],
+  target: { countryCode: string; countryName: string },
+  group: CountryGroup | null,
+): UnsavedCountrySelection[] {
+  if (hasSelection(list, rowKeyOf(target.countryCode, null, group?.id))) return list
+  return toggleCountryGroup(list, target, group)
+}
+
+/**
+ * Countries the "Add country" search offers. It adds to the group picked on the left,
+ * so it leaves out countries already in that group; with no group picked it adds them
+ * ungrouped, and leaves out countries already in the list (in any group), since an
+ * ungrouped row would take them out of their groups.
+ */
+export function searchCountries(
+  list: UnsavedCountrySelection[],
+  groupId: string | null,
+  query: string,
+  countries: readonly { code: string; name: string }[] = ALL_COUNTRIES,
+  limit = 20,
+) {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  const taken = new Set(list
+    .filter((s) => !s.region_code && (groupId === null || s.group_id === groupId))
+    .map((s) => s.country_code))
+  return countries
+    .filter((c) => !taken.has(c.code))
+    .filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q))
+    .slice(0, limit)
+}
+
+export type GlobeClick =
+  | { kind: 'toggle'; groupId: string | null }  // in or out of this group (null: ungrouped)
+  | { kind: 'choose-groups' }                   // ask which groups it's in
+  | { kind: 'focus'; groupId: string | null }   // zoom in to pick its regions for this group
+  | { kind: 'choose-focus-group' }              // ask which group to pick its regions for
+
+/**
+ * What clicking a country on the globe does. With a group picked on the left (or no
+ * groups at all) it's in or out of that group; on "All" the user chooses its groups.
+ * A country with regions (the US) zooms in to pick them, for a group the same way.
+ */
+export function globeClickAction(countryCode: string, activeGroup: string | null, groupCount: number): GlobeClick {
+  if (hasRegions(countryCode)) {
+    if (groupCount === 0) return { kind: 'focus', groupId: null }
+    return activeGroup ? { kind: 'focus', groupId: activeGroup } : { kind: 'choose-focus-group' }
+  }
+  if (activeGroup || groupCount === 0) return { kind: 'toggle', groupId: activeGroup }
+  return { kind: 'choose-groups' }
+}
+
+/** A saved row as the API returns it (ListCountry). */
+interface SavedRow {
+  id: string
+  country_code: string
+  region_code: string | null
+  notes: string | null
+  color: string | null
+  group_id: string | null
+}
+
+/**
+ * How the list editor saves: rows are matched by rowKey ('FR@<group>', 'US-TX@<group>'),
+ * so moving a country to another group removes one row and adds another. The API only
+ * takes countries in groups the list has, wants a region's country (same group) first,
+ * and won't remove a group that still has countries. So the order is:
+ *   1. delete `toRemove` (a country row takes its regions in that group along)
+ *   2. save `groupsDuring`: the new groups plus removed ones, still holding countries
+ *   3. add `addCountries`, then `addRegions`, and apply `updates`
+ *   4. if `groupsAfter` is set, save it, dropping the removed groups
+ */
+export function planListSave<T extends SavedRow>(
+  saved: T[],
+  edited: UnsavedCountrySelection[],
+  savedGroups: CountryGroup[],
+  editGroups: CountryGroup[],
+) {
+  const savedByKey = new Map(saved.map((c) => [rowKey(c), c]))
+  const editedKeys = new Set(edited.map(rowKey))
+  const toAdd = edited.filter((s) => !savedByKey.has(rowKey(s)))
+  const removedGroups = savedGroups.filter((g) => !editGroups.some((e) => e.id === g.id))
+  const updates: { id: string; body: { notes: string; color: string; group_id: string | null } }[] = []
+  for (const s of edited) {
+    const existing = savedByKey.get(rowKey(s))
+    if (existing && ((existing.notes || '') !== (s.notes || '') || existing.color !== s.color)) {
+      updates.push({ id: existing.id, body: { notes: s.notes, color: s.color, group_id: s.group_id ?? null } })
+    }
+  }
+  return {
+    toRemove: saved.filter((c) => !editedKeys.has(rowKey(c))),
+    groupsDuring: [...editGroups, ...removedGroups],
+    addCountries: toAdd.filter((s) => !s.region_code),
+    addRegions: toAdd.filter((s) => s.region_code),
+    updates,
+    groupsAfter: removedGroups.length > 0 ? editGroups : null,
+  }
 }

@@ -12,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
-import { ALL_COUNTRIES } from '@/lib/countries'
 import {
   Dialog,
   DialogContent,
@@ -21,7 +20,7 @@ import {
 } from '@/components/ui/dialog'
 import { UnsavedCountrySelection, CountryGroup, GROUP_COLORS } from '@/types/database'
 import { countCountries, REGION_COUNTRIES, regionNoun, rowKey } from '@/lib/regions'
-import { groupSection } from '@/lib/selections'
+import { groupSection, searchCountries } from '@/lib/selections'
 
 interface CountryPanelProps {
   selections: UnsavedCountrySelection[]
@@ -34,6 +33,8 @@ interface CountryPanelProps {
   onUpdateGroup: (groupId: string, name: string, color: string) => void
   onRemoveGroup: (groupId: string) => void
   onAddCountry?: (countryCode: string, countryName: string) => void
+  /** The group picked on the left: "Add country" adds to it (none: ungrouped). */
+  addToGroup?: CountryGroup | null
   onSave?: () => void
   showSaveButton?: boolean
   isSaving?: boolean
@@ -50,6 +51,7 @@ export function CountryPanel({
   onUpdateGroup,
   onRemoveGroup,
   onAddCountry,
+  addToGroup = null,
   onSave,
   showSaveButton = true,
   isSaving = false,
@@ -61,18 +63,11 @@ export function CountryPanel({
   const [showAddCountry, setShowAddCountry] = useState(false)
   const [countrySearch, setCountrySearch] = useState('')
 
-  // Filter countries that aren't already selected
-  const availableCountries = useMemo(() => {
-    const selectedCodes = new Set(selections.filter(s => !s.region_code).map(s => s.country_code))
-    return ALL_COUNTRIES
-      .filter(c => !selectedCodes.has(c.code))
-      .filter(c =>
-        countrySearch.length === 0 ||
-        c.name.toLowerCase().includes(countrySearch.toLowerCase()) ||
-        c.code.toLowerCase().includes(countrySearch.toLowerCase())
-      )
-      .slice(0, 20) // Limit results for performance
-  }, [selections, countrySearch])
+  // Countries not yet in the group picked on the left (or, on "All", not in the list)
+  const availableCountries = useMemo(
+    () => searchCountries(selections, addToGroup?.id ?? null, countrySearch),
+    [selections, addToGroup, countrySearch],
+  )
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
   const [editGroupName, setEditGroupName] = useState('')
   const [editGroupColor, setEditGroupColor] = useState('')
@@ -131,7 +126,13 @@ export function CountryPanel({
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="h-7 text-xs">
                 <Search className="h-3 w-3 mr-1" />
-                Add country
+                {addToGroup ? (
+                  <>
+                    Add to
+                    <span className="ml-1.5 w-2 h-2 rounded-full" style={{ backgroundColor: addToGroup.color }} />
+                    <span className="ml-1 font-medium">{addToGroup.name}</span>
+                  </>
+                ) : 'Add country'}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-64 p-2" align="end">
