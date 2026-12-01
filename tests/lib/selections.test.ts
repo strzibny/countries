@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { DEFAULT_COLOR, type UnsavedCountrySelection } from '@/types/database'
-import { addSelection, setSelectionGroup, withDerivedColors } from '@/lib/selections'
+import { addSelection, setSelectionGroup, toggleCountryGroup, withDerivedColors } from '@/lib/selections'
 
 const a = { id: 'a', name: 'A', color: '#22c55e' }
 const b = { id: 'b', name: 'B', color: '#3b82f6' }
@@ -14,8 +14,8 @@ describe('the editor gives countries their group’s color', () => {
   })
   test('moving between groups, or out of one', () => {
     const list = [row('FR', 'a', a.color)]
-    expect(setSelectionGroup(list, 'FR', b)[0]).toMatchObject({ group_id: 'b', color: b.color })
-    expect(setSelectionGroup(list, 'FR', null)[0]).toMatchObject({ group_id: null, color: DEFAULT_COLOR })
+    expect(setSelectionGroup(list, 'FR@a', b)[0]).toMatchObject({ group_id: 'b', color: b.color })
+    expect(setSelectionGroup(list, 'FR@a', null)[0]).toMatchObject({ group_id: null, color: DEFAULT_COLOR })
   })
   test('moving the US moves its states, recolored', () => {
     const list = [row('US', 'a', a.color), row('US', 'a', a.color, 'US-TX')]
@@ -62,5 +62,39 @@ describe('colorForEntry', () => {
     expect(unpicked).toHaveLength(2)
     expect(unpicked).not.toContain(a.color)
     expect(colorForEntry({ key: 'FR', code: 'FR', region: null }, selected, colors, withRegions)).toEqual([GLOBE.land])
+  })
+})
+
+describe('toggleCountryGroup (clicking a country)', () => {
+  const fr = { countryCode: 'FR', countryName: 'FR' }
+  const groupsOf = (list: UnsavedCountrySelection[]) => list.map((s) => [s.group_id, s.color])
+
+  test('adds the country to a group, and to more groups, each in its color', () => {
+    let list = toggleCountryGroup([], fr, a)
+    list = toggleCountryGroup(list, fr, b)
+    expect(groupsOf(list)).toEqual([['a', a.color], ['b', b.color]])
+  })
+  test('takes it out of only that group; out of its last group, it’s gone', () => {
+    let list = [row('FR', 'a', a.color), row('FR', 'b', b.color)]
+    list = toggleCountryGroup(list, fr, a)
+    expect(groupsOf(list)).toEqual([['b', b.color]])
+    expect(toggleCountryGroup(list, fr, b)).toEqual([])
+  })
+  test('“No group” and groups exclude each other', () => {
+    const ungrouped = [row('FR', null, DEFAULT_COLOR)]
+    expect(groupsOf(toggleCountryGroup(ungrouped, fr, a))).toEqual([['a', a.color]])
+    const grouped = [row('FR', 'a', a.color), row('FR', 'b', b.color)]
+    expect(groupsOf(toggleCountryGroup(grouped, fr, null))).toEqual([[null, DEFAULT_COLOR]])
+  })
+  test('a new row keeps the country’s notes; other countries are untouched', () => {
+    const list = [{ ...row('FR', 'a', a.color), notes: 'Paris' }, row('DE', 'a', a.color)]
+    const next = toggleCountryGroup(list, fr, b)
+    expect(next.find((s) => s.group_id === 'b' && s.country_code === 'FR')?.notes).toBe('Paris')
+    expect(next.filter((s) => s.country_code === 'DE')).toEqual([row('DE', 'a', a.color)])
+  })
+  test('taking the US out of a group takes its states there along', () => {
+    const us = { countryCode: 'US', countryName: 'US' }
+    const list = [row('US', 'a', a.color), row('US', 'a', a.color, 'US-TX'), row('US', 'b', b.color)]
+    expect(toggleCountryGroup(list, us, a)).toEqual([row('US', 'b', b.color)])
   })
 })

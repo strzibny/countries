@@ -17,6 +17,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      // Not bottom-right: there toasts covered the list panel's Save button (and a
+      // hovered toast never closes, so the next save click kept landing on it)
+      position="top-center"
       toastOptions={{
         classNames: {
           // Errors (e.g. "Too many requests") in shades of red

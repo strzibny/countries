@@ -47,11 +47,22 @@ describe('POST /api/lists/:id/countries', () => {
       .toMatchObject({ status: 400, json: { error: 'Unknown group "nope"' } })
   })
 
-  test('rejects a country already in the list, except the US once per group', async () => {
-    await addOk({ country_code: 'FR', group_id: 'a' })
-    expect((await add({ country_code: 'FR', group_id: 'b' })).status).toBe(409)
+  test('a country can be in several groups, once in each', async () => {
+    expect(await addOk({ country_code: 'FR', group_id: 'a' })).toMatchObject({ color: GREEN })
+    expect(await addOk({ country_code: 'FR', group_id: 'b' })).toMatchObject({ color: BLUE })
+    expect(await add({ country_code: 'FR', group_id: 'a' }))
+      .toMatchObject({ status: 409, json: { error: 'Country already in this group' } })
+    await addOk({ country_code: 'DE' })
+    expect((await add({ country_code: 'DE' })).status).toBe(409)
     await addOk({ country_code: 'US', group_id: 'a' })
     expect(await addOk({ country_code: 'US', group_id: 'b' })).toMatchObject({ color: BLUE })
+  })
+
+  test('moving a country into a group it is already in is 409', async () => {
+    const frA = await addOk({ country_code: 'FR', group_id: 'a' })
+    await addOk({ country_code: 'FR', group_id: 'b' })
+    expect((await api.updateCountry(listId, frA.id, { group_id: 'b' })).status).toBe(409)
+    expect(await stored(frA.id)).toMatchObject({ group_id: 'a', color: GREEN })
   })
 
   test('a state needs its country in the same group, and takes the group’s color', async () => {

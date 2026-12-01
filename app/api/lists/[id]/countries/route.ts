@@ -3,7 +3,6 @@ import { NextResponse } from 'next/server'
 import { readJson } from '@/lib/api'
 import { all, get, isUniqueViolation, now } from '@/lib/db'
 import { checkRegion, listGroups, resolveGroup, userOwnsList } from '@/lib/lists'
-import { hasRegions } from '@/lib/regions'
 import { requireUser } from '@/lib/session'
 
 type Params = { params: Promise<{ id: string }> }
@@ -60,13 +59,7 @@ export async function POST(request: Request, { params }: Params) {
     )) {
       return NextResponse.json({ error: 'Add the country to this group before its regions' }, { status: 400 })
     }
-    // Only countries with regions can be in several groups (one row per group)
-    if (!hasRegions(String(country_code)) && get(
-      'SELECT 1 FROM list_countries WHERE list_id = ? AND country_code = ?', id, String(country_code),
-    )) {
-      return NextResponse.json({ error: 'Country already in list' }, { status: 409 })
-    }
-
+    // A country can be in several groups, once in each (the unique index gives the 409 below)
     try {
       const timestamp = now()
       const country = get(
@@ -79,7 +72,7 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json({ country }, { status: 201 })
     } catch (error) {
       if (isUniqueViolation(error)) {
-        return NextResponse.json({ error: 'Country already in list' }, { status: 409 })
+        return NextResponse.json({ error: 'Country already in this group' }, { status: 409 })
       }
       console.error('Error adding country:', error)
       return NextResponse.json({ error: 'Failed to add country' }, { status: 500 })

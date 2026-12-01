@@ -30,7 +30,7 @@ import { ALL_COUNTRIES } from '@/lib/countries'
 import { countCountries, hasRegions, REGION_COUNTRIES, regionNoun, rowKey, rowKeyOf, selectionKey } from '@/lib/regions'
 import {
   addSelection, ensureRegionParents, filterByGroup, globeColors, groupSection, hasSelection, removeGroupSelections, removeSelection,
-  setSelectionGroup, targetName, updateSelection, withDerivedColors, type SelectionTarget,
+  groupsOfCountry, setSelectionGroup, toggleCountryGroup, updateSelection, withDerivedColors, type SelectionTarget,
 } from '@/lib/selections'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Input } from '@/components/ui/input'
@@ -52,6 +52,7 @@ export default function Home() {
     updateGroup,
     removeGroup,
     addTarget,
+    toggleGroup,
     addCountry,
     removeCountry,
     updateNotes,
@@ -290,11 +291,15 @@ export default function Home() {
     else removeCountry(key)
   }, [editingListId, removeCountry])
 
-  /** Add right away, or ask for a group first when the list has groups. */
-  const requestAdd = useCallback((target: SelectionTarget) => {
-    if (activeGroups.length > 0) setPendingCountry(target)
-    else addToActive(target, null)
-  }, [activeGroups.length, addToActive])
+  /** Put a country in a group or take it out of it, in the current mode. */
+  const toggleInActive = useCallback((countryCode: string, countryName: string, groupId: string | null) => {
+    if (editingListId) {
+      const group = groupId ? editGroups.find(g => g.id === groupId) ?? null : null
+      setEditSelections(prev => toggleCountryGroup(prev, { countryCode, countryName }, group))
+    } else {
+      toggleGroup(countryCode, countryName, groupId)
+    }
+  }, [editingListId, editGroups, toggleGroup])
 
   /** Zoom into a country to pick its regions for one group, adding the country to that group. */
   const enterFocus = useCallback((countryCode: string, countryName: string, groupId: string | null) => {
@@ -308,13 +313,15 @@ export default function Home() {
       if (activeGroups.length === 0) enterFocus(countryCode, countryName, null)
       else if (activeGroup) enterFocus(countryCode, countryName, activeGroup)
       else setPendingCountry({ countryCode, countryName, focusAfter: true })
-    } else if (hasSelection(allSelections, countryCode)) {
-      removeFromActive(countryCode)
+    } else if (activeGroup || activeGroups.length === 0) {
+      // A group picked on the left (or no groups at all): in or out of that one
+      toggleInActive(countryCode, countryName, activeGroup)
     } else {
-      requestAdd({ countryCode, countryName })
+      // All groups: choose which groups it's in
+      setPendingCountry({ countryCode, countryName })
     }
     setPanelView(editingListId ? 'list-detail' : 'selection')
-  }, [activeGroups.length, activeGroup, enterFocus, allSelections, requestAdd, removeFromActive, editingListId])
+  }, [activeGroups.length, activeGroup, enterFocus, toggleInActive, editingListId])
 
   const handleRegionClick = useCallback((regionCode: string, regionName: string, countryCode: string) => {
     if (!focus) return
@@ -338,10 +345,17 @@ export default function Home() {
 
   const handleSelectGroup = (groupId: string | null) => {
     if (!pendingCountry) return
-    if (pendingCountry.focusAfter) enterFocus(pendingCountry.countryCode, pendingCountry.countryName, groupId)
-    else addToActive(pendingCountry, groupId)
-    setPendingCountry(null)
+    if (pendingCountry.focusAfter) {
+      enterFocus(pendingCountry.countryCode, pendingCountry.countryName, groupId)
+      setPendingCountry(null)
+    } else {
+      // Toggles; the popup stays open to change several groups
+      toggleInActive(pendingCountry.countryCode, pendingCountry.countryName, groupId)
+    }
   }
+  const pendingGroups = pendingCountry && !pendingCountry.focusAfter
+    ? new Set(groupsOfCountry(allSelections, pendingCountry.countryCode))
+    : null
 
   const handleSaveClick = () => {
     if (!user) {
@@ -763,46 +777,45 @@ export default function Home() {
         mode={authMode}
       />
 
-      {/* Group Selector Popup */}
+      {/* Group picker: which groups a country is in (toggles), or for the US which
+          group to pick states for */}
       {pendingCountry && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setPendingCountry(null)} />
           <div className="relative bg-white rounded-lg shadow-xl p-4 w-72">
-            <h3 className="font-medium text-gray-900 mb-1">
-              {pendingCountry.focusAfter ? pendingCountry.countryName : `Add ${targetName(pendingCountry)}`}
-            </h3>
+            <h3 className="font-medium text-gray-900 mb-1">{pendingCountry.countryName}</h3>
             <p className="text-sm text-gray-500 mb-3">
               {pendingCountry.focusAfter
                 ? `Which group are you picking ${REGION_COUNTRIES[pendingCountry.countryCode]?.noun[1] ?? 'regions'} for?`
-                : 'Select a group for this country'}
+                : 'Choose the groups it’s in'}
             </p>
             <div className="space-y-2">
-              <button
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-left"
-                onClick={() => handleSelectGroup(null)}
-              >
-                <div className="w-4 h-4 rounded-full" style={{ backgroundColor: DEFAULT_COLOR }} />
-                <span className="text-sm">No group</span>
-                {pendingCountry.focusAfter && <PickedCount list={allSelections} countryCode={pendingCountry.countryCode} groupId={null} />}
-              </button>
-              {(editingListId ? editGroups : groups).map((g) => (
-                <button
-                  key={g.id}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-left"
-                  onClick={() => handleSelectGroup(g.id)}
-                >
-                  <div className="w-4 h-4 rounded-full" style={{ backgroundColor: g.color }} />
-                  <span className="text-sm">{g.name}</span>
-                  {pendingCountry.focusAfter && <PickedCount list={allSelections} countryCode={pendingCountry.countryCode} groupId={g.id} />}
-                </button>
-              ))}
+              {[{ id: null, name: 'No group', color: DEFAULT_COLOR }, ...activeGroups].map((g) => {
+                const checked = pendingGroups?.has(g.id) ?? false
+                return (
+                  <button
+                    key={g.id ?? 'none'}
+                    role={pendingGroups ? 'checkbox' : undefined}
+                    aria-checked={pendingGroups ? checked : undefined}
+                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${
+                      checked ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50'
+                    }`}
+                    onClick={() => handleSelectGroup(g.id)}
+                  >
+                    <div className="w-4 h-4 rounded-full" style={{ backgroundColor: g.color }} />
+                    <span className="text-sm flex-1">{g.name}</span>
+                    {pendingCountry.focusAfter && <PickedCount list={allSelections} countryCode={pendingCountry.countryCode} groupId={g.id} />}
+                    {checked && <Check className="h-4 w-4 text-gray-900" />}
+                  </button>
+                )
+              })}
             </div>
             <Button
-              variant="ghost"
-              className="w-full mt-2 text-gray-500"
+              variant={pendingGroups ? 'default' : 'ghost'}
+              className={`w-full mt-3 ${pendingGroups ? '' : 'text-gray-500'}`}
               onClick={() => setPendingCountry(null)}
             >
-              Cancel
+              {pendingGroups ? 'Done' : 'Cancel'}
             </Button>
           </div>
         </div>

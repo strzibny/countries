@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { readJson } from '@/lib/api'
-import { db, get, isUuid, now, run, type Param } from '@/lib/db'
+import { db, get, isUniqueViolation, isUuid, now, run, type Param } from '@/lib/db'
 import { listGroups, resolveGroup, userOwnsList } from '@/lib/lists'
 import { hasRegions } from '@/lib/regions'
 import { requireUser } from '@/lib/session'
@@ -59,10 +59,17 @@ export async function PATCH(request: Request, { params }: Params) {
     if (sets.length > 0) {
       sets.push('updated_at = ?')
       values.push(now())
-      country = get(
-        `UPDATE list_countries SET ${sets.join(', ')} WHERE id = ? AND list_id = ? RETURNING *`,
-        ...values, countryId, id,
-      )
+      try {
+        country = get(
+          `UPDATE list_countries SET ${sets.join(', ')} WHERE id = ? AND list_id = ? RETURNING *`,
+          ...values, countryId, id,
+        )
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          return NextResponse.json({ error: 'Country already in this group' }, { status: 409 })
+        }
+        throw error
+      }
     } else {
       country = get('SELECT * FROM list_countries WHERE id = ? AND list_id = ?', countryId, id)
     }

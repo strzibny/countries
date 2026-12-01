@@ -110,15 +110,17 @@ interface Keyed {
   group_id?: string | null
 }
 
-/** Globe key: 'FR', 'US', 'US-TX'. Not unique per row: the US and its states can be in several groups. */
+/** Globe key: 'FR', 'US', 'US-TX'. Not unique per row: a country (and a state) can be in several groups. */
 export function selectionKey(s: Keyed) {
   return s.region_code || s.country_code
 }
 
-/** Row identity. A country with regions has one row per group, and so do its regions: 'US@<group>', 'US-TX@<group>'. */
+/**
+ * Row identity. A country has one row per group it's in, and so do its regions:
+ * 'FR@<group>', 'US@<group>', 'US-TX@<group>'; 'FR@' outside any group.
+ */
 export function rowKeyOf(countryCode: string, regionCode: string | null | undefined, groupId: string | null | undefined) {
-  const key = regionCode || countryCode
-  return hasRegions(countryCode) ? `${key}@${groupId ?? ''}` : key
+  return `${regionCode || countryCode}@${groupId ?? ''}`
 }
 
 export function rowKey(s: Keyed) {
@@ -133,7 +135,7 @@ export function removeSelection<T extends Keyed>(list: T[], key: string): T[] {
   return list.filter((s) => !(s.country_code === row.country_code && (s.group_id ?? null) === (row.group_id ?? null)))
 }
 
-/** Number of distinct countries, not counting region rows (the US in two groups counts once). */
+/** Number of distinct countries, not counting region rows (a country in two groups counts once). */
 export function countCountries(list: Keyed[]) {
   return new Set(list.filter((s) => !s.region_code).map((s) => s.country_code)).size
 }

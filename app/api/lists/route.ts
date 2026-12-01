@@ -3,7 +3,6 @@ import { NextResponse } from 'next/server'
 import { readJson } from '@/lib/api'
 import { all, db, get, now } from '@/lib/db'
 import { checkRegion, parseGroups, resolveGroup, toList, type ListRow } from '@/lib/lists'
-import { hasRegions } from '@/lib/regions'
 import { requireUser } from '@/lib/session'
 
 // GET /api/lists - Fetch all user's lists with country counts
@@ -80,10 +79,9 @@ export async function POST(request: Request) {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         const valid = (countries as NewCountry[]).filter((c) => c?.country_code && c?.country_name)
-        // Countries first, then regions; a region is only kept if its country is in the same group,
-        // and only countries with regions may be in several groups
+        // Countries first, then regions; a region is only kept if its country is in the same group.
+        // A country can be in several groups, once in each (INSERT OR IGNORE drops repeats).
         const countryRows = new Set<string>()
-        const seenCountries = new Set<string>()
         for (const c of [...valid.filter((c) => !c.region_code), ...valid.filter((c) => c.region_code)]) {
           const region = checkRegion(c.country_code!, c.region_code)
           if (region.error) continue
@@ -91,8 +89,6 @@ export async function POST(request: Request) {
           if (region.regionCode) {
             if (!countryRows.has(groupKey)) continue
           } else {
-            if (!hasRegions(c.country_code!) && seenCountries.has(c.country_code!)) continue
-            seenCountries.add(c.country_code!)
             countryRows.add(groupKey)
           }
           const group = resolveGroup(listGroups, c.group_id, c.color)

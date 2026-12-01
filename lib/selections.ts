@@ -3,7 +3,7 @@
 // 'US-TX@<group>'); see lib/regions.ts for how countries with regions work per group.
 
 import { CountryGroup, DEFAULT_COLOR, UnsavedCountrySelection } from '@/types/database'
-import { hasRegions, removeSelection, rowKey, rowKeyOf, selectionKey } from '@/lib/regions'
+import { removeSelection, rowKey, rowKeyOf } from '@/lib/regions'
 import type { Palette } from '@/components/globe/globe-theme'
 
 /** Something to add: a country, or a region of a country. */
@@ -58,17 +58,13 @@ export function updateSelection(
 }
 
 /**
- * Move a row to a group (or none), taking the group's color. For a country with
- * regions, moving the country row moves it with its regions of that group, and moving
- * a region adds the country to the new group. Rows already in the target group are kept
- * as they are (the moved copy is dropped).
+ * Move a row to a group (or none), taking the group's color. Moving a country row moves
+ * it with its regions of that group, and moving a region adds the country to the new
+ * group. Rows already in the target group are kept as they are (the moved copy is dropped).
  */
 export function setSelectionGroup(list: UnsavedCountrySelection[], key: string, group: CountryGroup | null) {
   const row = list.find((s) => rowKey(s) === key)
   if (!row) return list
-  if (!hasRegions(row.country_code)) {
-    return updateSelection(list, key, { group_id: group?.id ?? null, color: group?.color || DEFAULT_COLOR })
-  }
   const sameGroup = (s: UnsavedCountrySelection) =>
     s.country_code === row.country_code && (s.group_id ?? null) === (row.group_id ?? null)
   const moving = row.region_code ? [row] : list.filter(sameGroup)
@@ -82,6 +78,32 @@ export function setSelectionGroup(list: UnsavedCountrySelection[], key: string, 
     }, group, s.region_code ? { region: s.notes } : { country: s.notes })
   }
   return next
+}
+
+/** Groups a country is in (null for its ungrouped row), in list order. */
+export function groupsOfCountry(list: UnsavedCountrySelection[], countryCode: string): (string | null)[] {
+  return list.filter((s) => s.country_code === countryCode && !s.region_code).map((s) => s.group_id ?? null)
+}
+
+/**
+ * Put a country in a group, or take it out of that group (with its regions there).
+ * "No group" and groups exclude each other: joining a group drops the ungrouped row,
+ * and choosing no group takes the country out of all its groups. A new row keeps the
+ * notes of the country's other row, if any.
+ */
+export function toggleCountryGroup(
+  list: UnsavedCountrySelection[],
+  target: { countryCode: string; countryName: string },
+  group: CountryGroup | null,
+): UnsavedCountrySelection[] {
+  const key = rowKeyOf(target.countryCode, null, group?.id)
+  if (hasSelection(list, key)) return removeSelection(list, key)
+  const notes = list.find((s) => s.country_code === target.countryCode && !s.region_code)?.notes ?? ''
+  let next = list
+  for (const groupId of groupsOfCountry(list, target.countryCode)) {
+    if (group ? groupId === null : groupId !== null) next = removeSelection(next, rowKeyOf(target.countryCode, null, groupId))
+  }
+  return addSelection(next, target, group, { country: notes })
 }
 
 /** Delete everything in a group (a country's regions in it go with it). */

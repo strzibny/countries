@@ -385,6 +385,8 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
         if (dx * dx + dy * dy > 9) return // >3px moved = drag, not click
         const country = pick(event.clientX, event.clientY)
         if (!country) return
+        // The click changes what the tooltip says ("Selected"); the next move redraws it
+        tooltip.style.display = 'none'
         if (country.region && focusRef.current === country.code) {
           onRegionClickRef.current?.(country.region.code, country.region.name, country.code)
         } else if (country.code && country.code !== '-99') {

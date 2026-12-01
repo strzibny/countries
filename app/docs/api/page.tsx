@@ -158,7 +158,7 @@ Authorization: Bearer mcl_your_key
               ['400', 'Bad Request', 'The body isn\'t a JSON object, a field is missing or invalid, or a group_id isn\'t one of the list\'s groups.'],
               ['401', 'Unauthorized', 'No key, or the key is invalid, revoked or expired.'],
               ['404', 'Not Found', 'The list or country doesn\'t exist, or isn\'t yours.'],
-              ['409', 'Conflict', 'The country is already in the list, or a group you\'re removing still has countries.'],
+              ['409', 'Conflict', 'The country is already in that group, or a group you\'re removing still has countries.'],
               ['429', 'Too Many Requests', <>Over the rate limit. Wait the number of seconds in the <Code>Retry-After</Code> header.</>],
             ]} />
             <p className="text-white/70">
@@ -285,7 +285,8 @@ curl -X POST ${BASE_URL}/api/lists/5aa682a2-…/countries \\
 `}</Pre>
               <p>
                 Returns <Code>201</Code> with <Code>{'{ "country": Country }'}</Code>, or <Code>409</Code> if
-                the country is already in the list.
+                the country is already in that group. A country can be in several groups: add it once per group
+                (one row each), and it&apos;s drawn striped in their colors.
               </p>
             </Endpoint>
 
@@ -317,7 +318,7 @@ curl -X POST ${BASE_URL}/api/lists/5aa682a2-…/countries \\
             <ul className="list-disc space-y-1 pl-5 text-white/70">
               <li>Add the United States itself first, in the same group as the state.</li>
               <li>
-                Unlike other countries, the US can be in several groups at once, one row per group, and each of those
+                Like any country, the US can be in several groups at once, one row per group, and each of those
                 rows has its own states.
               </li>
               <li>

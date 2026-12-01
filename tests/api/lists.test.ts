@@ -54,6 +54,19 @@ describe('POST /api/lists', () => {
     expect(colorsOf(list)).toEqual({ FR: GREEN, IT: GREEN, DE: DEFAULT_COLOR, ES: DEFAULT_COLOR })
   })
 
+  test('a country can be in several groups, and repeats in one group are dropped', async () => {
+    const list = await createList(api, {
+      groups: [groupA, groupB],
+      countries: [
+        { country_code: 'FR', country_name: 'France', group_id: 'a' },
+        { country_code: 'FR', country_name: 'France', group_id: 'b' },
+        { country_code: 'FR', country_name: 'France', group_id: 'b' },
+      ],
+    })
+    expect(list.countries.map((c: { group_id: string; color: string }) => [c.group_id, c.color]))
+      .toEqual([['a', GREEN], ['b', BLUE]])
+  })
+
   test.each([
     [{ country_code: 'FR', country_name: 'France', color: '#123456' }, /^FR: Countries can't have their own color/],
     [{ country_code: 'FR', country_name: 'France', color: 'red' }, /^FR: Countries can't have their own color/],

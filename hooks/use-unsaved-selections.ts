@@ -5,7 +5,7 @@ import { UnsavedCountrySelection, CountryGroup } from '@/types/database'
 import { rowKey } from '@/lib/regions'
 import {
   addSelection, ensureRegionParents, hasSelection, removeGroupSelections, removeSelection, setSelectionGroup, updateSelection,
-  type SelectionTarget, withDerivedColors,
+  toggleCountryGroup, type SelectionTarget, withDerivedColors,
 } from '@/lib/selections'
 
 const STORAGE_KEY = 'unsaved_country_selections'
@@ -91,7 +91,7 @@ export function useUnsavedSelections() {
     setSelections(prev => removeGroupSelections(prev, groupId))
   }, [])
 
-  // Selection management. Keys are rowKey()s: 'FR', 'US@<group>', 'US-TX@<group>' (see lib/regions.ts)
+  // Selection management. Keys are rowKey()s: 'FR@<group>', 'US-TX@<group>' (see lib/regions.ts)
   const addTarget = useCallback((target: SelectionTarget, groupId: string | null = null) => {
     const group = groupId ? groups.find(g => g.id === groupId) ?? null : null
     setSelections(prev => addSelection(prev, target, group))
@@ -100,6 +100,12 @@ export function useUnsavedSelections() {
   const addCountry = useCallback((countryCode: string, countryName: string, groupId: string | null = null) => {
     addTarget({ countryCode, countryName }, groupId)
   }, [addTarget])
+
+  /** Put a country in a group or take it out of it (see toggleCountryGroup). */
+  const toggleGroup = useCallback((countryCode: string, countryName: string, groupId: string | null) => {
+    const group = groupId ? groups.find(g => g.id === groupId) ?? null : null
+    setSelections(prev => toggleCountryGroup(prev, { countryCode, countryName }, group))
+  }, [groups])
 
   /** Removing a country also removes its regions in the same group. */
   const removeCountry = useCallback((key: string) => {
@@ -142,6 +148,7 @@ export function useUnsavedSelections() {
     removeGroup,
     addTarget,
     addCountry,
+    toggleGroup,
     removeCountry,
     updateNotes,
     updateCountryGroup,
