@@ -108,8 +108,12 @@ function SettingsDialog({ tab, onTabChange }: { tab: SettingsTab | null; onTabCh
                 </button>
               ))}
             </div>
-            <div role="tabpanel">
-              {tab === "api-keys" ? <ApiKeysSettings /> : <ProfileSettings />}
+            {/* Both stay mounted while the dialog is open, so switching tabs doesn't refetch the keys */}
+            <div role="tabpanel" hidden={tab !== "profile"}>
+              <ProfileSettings />
+            </div>
+            <div role="tabpanel" hidden={tab !== "api-keys"}>
+              <ApiKeysSettings />
             </div>
           </div>
         )}

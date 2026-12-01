@@ -73,6 +73,18 @@ export const auth = betterAuth({
     },
   },
 
+  // Per client IP and endpoint, in production only. Reads the app polls (the session
+  // is refetched whenever the window regains focus, keys whenever Settings opens) are
+  // not limited; sign-in keeps Better Auth's stricter built-in rule (3 per 10s).
+  rateLimit: {
+    window: 60,
+    max: 300,
+    customRules: {
+      '/get-session': false,
+      '/api-key/list': false,
+    },
+  },
+
   advanced: {
     database: { generateId: 'uuid' },
   },

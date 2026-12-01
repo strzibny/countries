@@ -93,6 +93,7 @@ export function ApiKeysSettings() {
     setConfirmingId(null)
     if (error) {
       toast({ title: "Error", description: error.message || "Failed to revoke API key", variant: "destructive" })
+      refreshKeys() // e.g. revoked elsewhere already; show what's really left
       return
     }
     setKeys((current) => current.filter((k) => k.id !== keyId))
