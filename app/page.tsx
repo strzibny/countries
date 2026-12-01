@@ -2,6 +2,8 @@
 
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import Link from 'next/link'
+import { AboutDialog } from '@/components/about-dialog'
+import { AccountMenuItems } from '@/components/account-menu-items'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -484,6 +486,7 @@ export default function Home() {
                         </div>
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
+                      <AccountMenuItems />
                       <DropdownMenuItem
                         className="cursor-pointer text-red-600 focus:text-red-600"
                         onClick={() => signOut()}
@@ -791,53 +794,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* About Dialog */}
-      <Dialog open={showAboutDialog} onOpenChange={setShowAboutDialog}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
-                <Globe className="h-4 w-4 text-white" />
-              </div>
-              MyCountryList
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 text-sm text-gray-600">
-            <p>
-              Build your personal country lists on an interactive 3D globe. It&apos;s free.
-            </p>
-            <div className="space-y-2">
-              <p><strong className="text-gray-900">Features:</strong></p>
-              <ul className="list-disc list-inside space-y-1 ml-2">
-                <li>Click countries on the globe to add them to your list</li>
-                <li>Use &quot;Add country&quot; search to find any country, including small ones like Vatican City</li>
-                <li>Create custom groups with different colors to organize countries</li>
-                <li>Add personal notes to each country</li>
-                <li>Save multiple lists and share them with friends</li>
-              </ul>
-            </div>
-            <div className="space-y-2">
-              <p><strong className="text-gray-900">Ideas for lists:</strong></p>
-              <ul className="list-disc list-inside space-y-1 ml-2">
-                <li>Countries you&apos;ve visited</li>
-                <li>Travel bucket list destinations</li>
-                <li>Places you&apos;ve lived or worked</li>
-                <li>Countries with friends or family</li>
-              </ul>
-            </div>
-            <div className="pt-2 border-t border-gray-200">
-              <a
-                href="https://x.com/strzibnyj"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-600 hover:text-blue-800 font-medium"
-              >
-                Made by Josef
-              </a>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AboutDialog open={showAboutDialog} onOpenChange={setShowAboutDialog} />
     </div>
   )
 }

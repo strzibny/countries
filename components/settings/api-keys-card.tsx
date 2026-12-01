@@ -49,6 +49,14 @@ export function ApiKeysCard() {
     if (apiKeys) setKeys(apiKeys)
   }, [loadKeys])
 
+  // The settings page renders after auth loads, so the browser can't jump to
+  // /settings#api-keys on its own; scroll once the card exists
+  useEffect(() => {
+    if (window.location.hash === "#api-keys") {
+      document.getElementById("api-keys")?.scrollIntoView({ behavior: "smooth" })
+    }
+  }, [])
+
   useEffect(() => {
     let active = true
     loadKeys().then((apiKeys) => {
@@ -101,7 +109,7 @@ export function ApiKeysCard() {
   }
 
   return (
-    <Card>
+    <Card id="api-keys" className="scroll-mt-8">
       <CardHeader>
         <CardTitle>API keys</CardTitle>
         <CardDescription>
