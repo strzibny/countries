@@ -3,8 +3,10 @@
 import Link from "next/link"
 import { Code, Globe, KeyRound } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { useOpenSettings } from "@/components/settings/settings-provider"
 
 export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const openSettings = useOpenSettings()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -51,10 +53,17 @@ export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 <Code className="h-4 w-4" />
                 API docs
               </Link>
-              <Link href="/settings#api-keys" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenChange(false)
+                  openSettings("api-keys")
+                }}
+                className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium"
+              >
                 <KeyRound className="h-4 w-4" />
                 Manage API keys
-              </Link>
+              </button>
             </div>
           </div>
           <div className="pt-2 border-t border-gray-200">

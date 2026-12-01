@@ -2,7 +2,7 @@ import { getSessionCookie } from 'better-auth/cookies'
 import { NextResponse, type NextRequest } from 'next/server'
 
 // Routes that require authentication
-const protectedRoutes = ['/lists', '/settings']
+const protectedRoutes = ['/lists']
 
 // Routes that should redirect to lists if already authenticated
 const authRoutes = ['/login', '/register', '/forgot-password']

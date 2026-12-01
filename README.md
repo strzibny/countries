@@ -38,7 +38,7 @@ Inspect the DB: `sqlite3 storage/development.sqlite3`.
 
 ## API
 
-Users create API keys on the settings page (Better Auth `api-key` plugin, table `api_keys`).
+Users create API keys in Settings → API keys (account menu, a dialog; `/?settings=api-keys` opens it) (Better Auth `api-key` plugin, table `api_keys`).
 Send a key as `x-api-key: <key>` or `Authorization: Bearer <key>`. Keys work only on the
 lists API below, not on `/api/auth/*`, and are rate limited to 100 requests a minute (429 with `Retry-After`).
 

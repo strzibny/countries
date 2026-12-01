@@ -181,7 +181,7 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
                 <div className="flex items-center gap-2">
                   <input
                     readOnly
-                    value={typeof window !== 'undefined' ? `${window.location.origin}/public/${list.id}` : `/public/${list.id}`}
+                    value={typeof window !== 'undefined' ? `${window.location.origin}/directory/${list.id}` : `/directory/${list.id}`}
                     className="text-xs bg-white border border-gray-200 rounded px-2 py-1.5 flex-1 min-w-0 overflow-hidden text-ellipsis outline-none"
                     onFocus={(e) => e.target.select()}
                   />
@@ -190,7 +190,7 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
                     size="sm"
                     className="shrink-0"
                     onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/public/${list.id}`)
+                      navigator.clipboard.writeText(`${window.location.origin}/directory/${list.id}`)
                       toast({ title: 'Link copied' })
                     }}
                   >

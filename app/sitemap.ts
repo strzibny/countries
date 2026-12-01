@@ -14,7 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
-      url: `${BASE_URL}/public`,
+      url: `${BASE_URL}/directory`,
       changeFrequency: 'daily',
       priority: 0.8,
     },
@@ -36,7 +36,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
     for (const list of lists) {
       entries.push({
-        url: `${BASE_URL}/public/${list.id}`,
+        url: `${BASE_URL}/directory/${list.id}`,
         lastModified: list.updated_at,
         changeFrequency: 'weekly',
         priority: 0.6,

@@ -106,7 +106,7 @@ export default function ListsPage() {
               <Info className="h-4 w-4 mr-1" />
               About
             </Button>
-            <Link href="/public">
+            <Link href="/directory">
               <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
                 <List className="h-4 w-4 mr-1" />
                 Public lists

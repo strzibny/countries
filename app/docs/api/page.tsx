@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Globe } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
+import { SiteHeader } from '@/components/site-header'
+import { Button } from '@/components/ui/button'
 
 export const metadata: Metadata = {
   title: 'API - MyCountryList',
@@ -14,12 +16,12 @@ export const metadata: Metadata = {
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://mycountrylist.com'
 
 function Code({ children }: { children: React.ReactNode }) {
-  return <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[0.85em] text-gray-800">{children}</code>
+  return <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[0.85em] text-white">{children}</code>
 }
 
 function Pre({ children }: { children: string }) {
   return (
-    <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 font-mono text-xs leading-relaxed text-gray-100">
+    <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/40 p-4 font-mono text-xs leading-relaxed text-white/90">
       {children.trim()}
     </pre>
   )
@@ -28,7 +30,7 @@ function Pre({ children }: { children: string }) {
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section id={id} className="scroll-mt-8 space-y-4">
-      <h2 className="text-xl font-semibold text-gray-900">
+      <h2 className="text-xl font-semibold text-white">
         <a href={`#${id}`} className="hover:underline">{title}</a>
       </h2>
       {children}
@@ -37,23 +39,23 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 const METHOD_COLORS: Record<string, string> = {
-  GET: 'bg-blue-100 text-blue-800',
-  POST: 'bg-green-100 text-green-800',
-  PATCH: 'bg-amber-100 text-amber-800',
-  DELETE: 'bg-red-100 text-red-800',
+  GET: 'bg-blue-500/20 text-blue-300',
+  POST: 'bg-green-500/20 text-green-300',
+  PATCH: 'bg-amber-500/20 text-amber-300',
+  DELETE: 'bg-red-500/20 text-red-300',
 }
 
 function Endpoint({
   id, method, path, title, children,
 }: { id: string; method: string; path: string; title: string; children: React.ReactNode }) {
   return (
-    <div id={id} className="scroll-mt-8 space-y-3 rounded-lg border border-gray-200 p-5">
+    <div id={id} className="scroll-mt-8 space-y-3 rounded-lg border border-white/10 bg-white/5 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded px-2 py-0.5 font-mono text-xs font-semibold ${METHOD_COLORS[method]}`}>{method}</span>
-        <code className="font-mono text-sm text-gray-900">{path}</code>
+        <code className="font-mono text-sm text-white">{path}</code>
       </div>
-      <p className="font-medium text-gray-900">{title}</p>
-      <div className="space-y-3 text-sm text-gray-700">{children}</div>
+      <p className="font-medium text-white">{title}</p>
+      <div className="space-y-3 text-sm text-white/70">{children}</div>
     </div>
   )
 }
@@ -63,7 +65,7 @@ function Fields({ rows }: { rows: [name: string, type: string, description: Reac
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-gray-200 text-gray-500">
+          <tr className="border-b border-white/10 text-white/40">
             <th className="py-2 pr-4 font-medium">Field</th>
             <th className="py-2 pr-4 font-medium">Type</th>
             <th className="py-2 font-medium">Description</th>
@@ -71,10 +73,10 @@ function Fields({ rows }: { rows: [name: string, type: string, description: Reac
         </thead>
         <tbody>
           {rows.map(([name, type, description]) => (
-            <tr key={name} className="border-b border-gray-100 align-top">
-              <td className="py-2 pr-4 font-mono text-xs text-gray-900">{name}</td>
-              <td className="py-2 pr-4 font-mono text-xs text-gray-500 whitespace-nowrap">{type}</td>
-              <td className="py-2 text-gray-700">{description}</td>
+            <tr key={name} className="border-b border-white/5 align-top">
+              <td className="py-2 pr-4 font-mono text-xs text-white">{name}</td>
+              <td className="py-2 pr-4 font-mono text-xs text-white/50 whitespace-nowrap">{type}</td>
+              <td className="py-2 text-white/70">{description}</td>
             </tr>
           ))}
         </tbody>
@@ -95,28 +97,29 @@ const NAV = [
 
 export default function ApiDocsPage() {
   return (
-    <div className="min-h-screen bg-white text-gray-900">
-      <header className="border-b border-gray-200">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600">
-              <Globe className="h-5 w-5 text-white" />
-            </div>
-            <span className="font-semibold">MyCountryList</span>
-            <span className="text-gray-400">/ API</span>
-          </Link>
-          <Link href="/settings" className="text-sm font-medium text-blue-600 hover:underline">
-            Get an API key
-          </Link>
-        </div>
-      </header>
+    <div className="min-h-screen bg-gray-900 text-white">
+      <SiteHeader />
 
-      <div className="mx-auto flex max-w-5xl gap-10 px-4 py-10 sm:px-6">
+      <div className="max-w-5xl mx-auto px-6 pt-12 text-center">
+        <h1 className="text-3xl font-bold text-white mb-3">API</h1>
+        <p className="text-white/60 max-w-lg mx-auto">
+          Everything you can do with your lists in the app, you can do over HTTP: create lists,
+          rename them, share them, and add or remove countries. Requests and responses are JSON.
+        </p>
+        <Link href="/?settings=api-keys" className="inline-block mt-6">
+          <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+            <KeyRound className="h-4 w-4" />
+            Get an API key
+          </Button>
+        </Link>
+      </div>
+
+      <div className="mx-auto flex max-w-5xl gap-10 px-6 py-12">
         <nav className="hidden w-44 shrink-0 md:block">
           <ul className="sticky top-8 space-y-2 text-sm">
             {NAV.map(([id, label]) => (
               <li key={id}>
-                <a href={`#${id}`} className="text-gray-600 hover:text-gray-900">{label}</a>
+                <a href={`#${id}`} className="text-white/60 hover:text-white transition-colors">{label}</a>
               </li>
             ))}
           </ul>
@@ -124,11 +127,6 @@ export default function ApiDocsPage() {
 
         <main className="min-w-0 flex-1 space-y-12">
           <div className="space-y-3">
-            <h1 className="text-3xl font-bold">API</h1>
-            <p className="text-gray-600">
-              Everything you can do with your lists in the app, you can do over HTTP: create lists,
-              rename them, share them, and add or remove countries. Requests and responses are JSON.
-            </p>
             <Pre>{`
 curl ${BASE_URL}/api/lists \\
   -H "x-api-key: mcl_your_key"
@@ -136,8 +134,8 @@ curl ${BASE_URL}/api/lists \\
           </div>
 
           <Section id="authentication" title="Authentication">
-            <p className="text-gray-700">
-              Create a key under <Link href="/settings" className="text-blue-600 hover:underline">Settings → API keys</Link>.
+            <p className="text-white/70">
+              Create a key under <Link href="/?settings=api-keys" className="text-blue-400 hover:text-blue-300 hover:underline">Settings → API keys</Link>.
               The key is shown once, so store it somewhere safe. Send it with every request, either as a header of its own
               or as a bearer token:
             </p>
@@ -145,14 +143,14 @@ curl ${BASE_URL}/api/lists \\
 x-api-key: mcl_your_key
 Authorization: Bearer mcl_your_key
 `}</Pre>
-            <p className="text-gray-700">
+            <p className="text-white/70">
               A key acts as you, on your lists only. It can&apos;t sign in to the app, change your profile or create
               more keys. Revoke a key in settings at any time; requests with it fail straight away.
             </p>
           </Section>
 
           <Section id="errors" title="Errors and limits">
-            <p className="text-gray-700">
+            <p className="text-white/70">
               Errors come back with a matching status code and a JSON body with a message:
             </p>
             <Pre>{`{ "error": "List not found" }`}</Pre>
@@ -163,9 +161,9 @@ Authorization: Bearer mcl_your_key
               ['409', 'Conflict', 'The country is already in the list.'],
               ['429', 'Too Many Requests', <>Over the rate limit. Wait the number of seconds in the <Code>Retry-After</Code> header.</>],
             ]} />
-            <p className="text-gray-700">
-              Each key can make <strong>100 requests a minute</strong>. To add many countries at once, send them in one
-              request when you <a href="#create-list" className="text-blue-600 hover:underline">create the list</a>.
+            <p className="text-white/70">
+              Each key can make <strong className="text-white">100 requests a minute</strong>. To add many countries at once, send them in one
+              request when you <a href="#create-list" className="text-blue-400 hover:text-blue-300 hover:underline">create the list</a>.
             </p>
           </Section>
 
@@ -180,8 +178,8 @@ Authorization: Bearer mcl_your_key
               ['is_public', 'boolean', 'Anyone with the link can view the list.'],
               ['is_discoverable', 'boolean', 'The list also appears on the public Explore page. Requires is_public.'],
               ['created_at, updated_at', 'string', 'ISO 8601 timestamps in UTC.'],
-              ['countries', 'Country[]', <>Only in <a href="#get-list" className="text-blue-600 hover:underline">GET /api/lists/:id</a>.</>],
-              ['country_count', 'number', <>Only in <a href="#list-lists" className="text-blue-600 hover:underline">GET /api/lists</a>. Counts countries, not states.</>],
+              ['countries', 'Country[]', <>Only in <a href="#get-list" className="text-blue-400 hover:text-blue-300 hover:underline">GET /api/lists/:id</a>.</>],
+              ['country_count', 'number', <>Only in <a href="#list-lists" className="text-blue-400 hover:text-blue-300 hover:underline">GET /api/lists</a>. Counts countries, not states.</>],
             ]} />
 
             <h3 className="pt-2 font-semibold">Group</h3>
@@ -192,7 +190,7 @@ Authorization: Bearer mcl_your_key
             ]} />
 
             <h3 className="pt-2 font-semibold">Country</h3>
-            <p className="text-sm text-gray-700">One row of a list: a country, or a US state.</p>
+            <p className="text-sm text-white/70">One row of a list: a country, or a US state.</p>
             <Fields rows={[
               ['id', 'string', 'UUID of the row. Use it to update or remove the country.'],
               ['list_id', 'string', 'The list it belongs to.'],
@@ -219,7 +217,7 @@ Authorization: Bearer mcl_your_key
                 ['name', 'string', 'Required, not blank.'],
                 ['description', 'string', 'Optional.'],
                 ['groups', 'Group[]', 'Optional.'],
-                ['countries', 'object[]', <>Optional. Countries to add, with the same fields as <a href="#add-country" className="text-blue-600 hover:underline">adding a country</a>. Invalid entries and duplicates are skipped.</>],
+                ['countries', 'object[]', <>Optional. Countries to add, with the same fields as <a href="#add-country" className="text-blue-400 hover:text-blue-300 hover:underline">adding a country</a>. Invalid entries and duplicates are skipped.</>],
               ]} />
               <Pre>{`
 curl -X POST ${BASE_URL}/api/lists \\
@@ -275,7 +273,7 @@ curl -X PATCH ${BASE_URL}/api/lists/5aa682a2-… \\
               <Fields rows={[
                 ['country_code', 'string', 'Required. ISO 3166-1 alpha-2, e.g. JP.'],
                 ['country_name', 'string', 'Required. Display name.'],
-                ['region_code', 'string', <>Optional. A US state; see <a href="#regions" className="text-blue-600 hover:underline">US states</a>.</>],
+                ['region_code', 'string', <>Optional. A US state; see <a href="#regions" className="text-blue-400 hover:text-blue-300 hover:underline">US states</a>.</>],
                 ['notes', 'string', 'Optional.'],
                 ['color', 'string', 'Optional hex color.'],
                 ['group_id', 'string', 'Optional id of one of the list\'s groups.'],
@@ -308,12 +306,12 @@ curl -X POST ${BASE_URL}/api/lists/5aa682a2-…/countries \\
           </Section>
 
           <Section id="regions" title="US states">
-            <p className="text-gray-700">
+            <p className="text-white/70">
               Lists can hold US states as well as countries. A state is a country row with <Code>country_code</Code>{' '}
               <Code>US</Code> and a <Code>region_code</Code> such as <Code>US-CA</Code> (all 50 states and{' '}
               <Code>US-DC</Code>). The state&apos;s name is filled in for you.
             </p>
-            <ul className="list-disc space-y-1 pl-5 text-gray-700">
+            <ul className="list-disc space-y-1 pl-5 text-white/70">
               <li>Add the United States itself first, in the same group as the state.</li>
               <li>
                 Unlike other countries, the US can be in several groups at once, one row per group, and each of those
@@ -332,7 +330,7 @@ curl -X POST ${BASE_URL}/api/lists/5aa682a2-…/countries \\
           </Section>
 
           <Section id="public" title="Public lists">
-            <p className="text-gray-700">These don&apos;t need a key and work for anyone&apos;s shared lists.</p>
+            <p className="text-white/70">These don&apos;t need a key and work for anyone&apos;s shared lists.</p>
             <Endpoint id="explore" method="GET" path="/api/lists/public?q=" title="Search discoverable lists">
               <p>
                 The 50 most recently updated lists on the Explore page. <Code>q</Code> optionally filters by name.

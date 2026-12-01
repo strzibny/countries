@@ -5,7 +5,6 @@ import { Check, Copy, KeyRound, Loader2, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { authClient } from "@/lib/auth-client"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
@@ -24,7 +23,7 @@ const formatDate = (value: Date | string | null) =>
     ? new Date(value).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
     : null
 
-export function ApiKeysCard() {
+export function ApiKeysSettings() {
   const { toast } = useToast()
   const [keys, setKeys] = useState<ApiKeySummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -48,14 +47,6 @@ export function ApiKeysCard() {
     const apiKeys = await loadKeys()
     if (apiKeys) setKeys(apiKeys)
   }, [loadKeys])
-
-  // The settings page renders after auth loads, so the browser can't jump to
-  // /settings#api-keys on its own; scroll once the card exists
-  useEffect(() => {
-    if (window.location.hash === "#api-keys") {
-      document.getElementById("api-keys")?.scrollIntoView({ behavior: "smooth" })
-    }
-  }, [])
 
   useEffect(() => {
     let active = true
@@ -109,19 +100,15 @@ export function ApiKeysCard() {
   }
 
   return (
-    <Card id="api-keys" className="scroll-mt-8">
-      <CardHeader>
-        <CardTitle>API keys</CardTitle>
-        <CardDescription>
+    <div className="space-y-6">
+        <p className="text-sm text-gray-600">
           Use a key to manage your lists from scripts and other apps. Send it as the{" "}
           <code className="font-mono text-xs">x-api-key</code> header or as{" "}
           <code className="font-mono text-xs">Authorization: Bearer &lt;key&gt;</code>.{" "}
           <Link href="/docs/api" className="text-blue-600 hover:underline">
             Read the API docs
           </Link>
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
+        </p>
         <form onSubmit={handleCreate} className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-2">
             <Label htmlFor="apiKeyName">New key name</Label>
@@ -198,7 +185,6 @@ export function ApiKeysCard() {
             ))}
           </ul>
         )}
-      </CardContent>
-    </Card>
+    </div>
   )
 }

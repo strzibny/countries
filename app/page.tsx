@@ -447,7 +447,7 @@ export default function Home() {
                 <Info className="h-4 w-4 mr-1" />
                 About
               </Button>
-              <Link href="/public">
+              <Link href="/directory">
                 <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
                   <List className="h-4 w-4 mr-1" />
                   Public lists
@@ -1285,7 +1285,7 @@ function ListDetailPanel({
                 <div className="flex items-center gap-2">
                   <input
                     readOnly
-                    value={typeof window !== 'undefined' ? `${window.location.origin}/public/${selectedList.id}` : `/public/${selectedList.id}`}
+                    value={typeof window !== 'undefined' ? `${window.location.origin}/directory/${selectedList.id}` : `/directory/${selectedList.id}`}
                     className="text-xs bg-white border border-gray-200 rounded px-2 py-1.5 flex-1 min-w-0 overflow-hidden text-ellipsis outline-none"
                     onFocus={(e) => e.target.select()}
                   />
@@ -1294,7 +1294,7 @@ function ListDetailPanel({
                     size="sm"
                     className="shrink-0"
                     onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/public/${selectedList.id}`)
+                      navigator.clipboard.writeText(`${window.location.origin}/directory/${selectedList.id}`)
                       toast({ title: 'Link copied' })
                     }}
                   >

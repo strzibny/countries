@@ -35,6 +35,14 @@ const nextConfig: NextConfig = {
     ]
   },
 
+  // The list directory used to live at /public; shared links still use it.
+  async redirects() {
+    return [
+      { source: '/public', destination: '/directory', permanent: true },
+      { source: '/public/:id', destination: '/directory/:id', permanent: true },
+    ]
+  },
+
   // Previously in vercel.json
   async rewrites() {
     return [

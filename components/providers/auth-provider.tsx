@@ -74,7 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Error signing out:', error)
       throw new Error(error.message || 'Sign out failed')
     }
-    if (!window.location.pathname.startsWith('/public')) {
+    if (!window.location.pathname.startsWith('/directory')) {
       router.push('/')
     }
     router.refresh()
