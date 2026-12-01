@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
+import { readJson } from '@/lib/api'
 import { db, get, isUuid, now, run, type Param } from '@/lib/db'
 import { userOwnsList } from '@/lib/lists'
 import { hasRegions } from '@/lib/regions'
-import { getCurrentUser } from '@/lib/session'
+import { requireUser } from '@/lib/session'
 
 type Params = { params: Promise<{ id: string; countryId: string }> }
 
@@ -10,10 +11,8 @@ type Params = { params: Promise<{ id: string; countryId: string }> }
 export async function PATCH(request: Request, { params }: Params) {
   try {
     const { id, countryId } = await params
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
     if (!userOwnsList(id, user.id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
@@ -21,7 +20,9 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: 'Country not found' }, { status: 404 })
     }
 
-    const { notes, color, group_id } = await request.json()
+    const body = await readJson(request)
+    if (body instanceof Response) return body
+    const { notes, color, group_id } = body
 
     // The US and its states have a row per group; moving one between groups is a delete
     // and an add (the client does that), since its states must follow their country row
@@ -68,10 +69,8 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(request: Request, { params }: Params) {
   try {
     const { id, countryId } = await params
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
     if (!userOwnsList(id, user.id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }

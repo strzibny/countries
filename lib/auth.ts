@@ -1,3 +1,4 @@
+import { apiKey } from '@better-auth/api-key'
 import { betterAuth } from 'better-auth'
 import { nextCookies } from 'better-auth/next-js'
 import { db } from '@/lib/db'
@@ -76,7 +77,42 @@ export const auth = betterAuth({
     database: { generateId: 'uuid' },
   },
 
-  plugins: [nextCookies()],
+  plugins: [
+    // Keys for the lists API. Verified in lib/session.ts (requireUser), not through
+    // Better Auth sessions (enableSessionForAPIKeys stays off), so a key can't call
+    // /api/auth/* endpoints such as creating more keys or changing the profile.
+    apiKey(
+      {
+        defaultPrefix: 'mcl_',
+        // Rate limit per key; the default (10 a day) is too low for scripts
+        rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 100 },
+        requireName: true,
+      },
+      {
+        schema: {
+          apikey: {
+            modelName: 'api_keys',
+            fields: {
+              configId: 'config_id',
+              referenceId: 'reference_id',
+              refillInterval: 'refill_interval',
+              refillAmount: 'refill_amount',
+              lastRefillAt: 'last_refill_at',
+              rateLimitEnabled: 'rate_limit_enabled',
+              rateLimitTimeWindow: 'rate_limit_time_window',
+              rateLimitMax: 'rate_limit_max',
+              requestCount: 'request_count',
+              lastRequest: 'last_request',
+              expiresAt: 'expires_at',
+              createdAt: 'created_at',
+              updatedAt: 'updated_at',
+            },
+          },
+        },
+      },
+    ),
+    nextCookies(), // must stay last
+  ],
 })
 
 export type AuthUser = typeof auth.$Infer.Session.user

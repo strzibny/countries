@@ -34,7 +34,33 @@ Inspect the DB: `sqlite3 storage/development.sqlite3`.
   Set `updated_at` explicitly in every `UPDATE`.
 - `profiles` is Better Auth's user table (column mapping in `lib/auth.ts`).
 - There is no row-level security: every API route checks ownership itself
-  (`getCurrentUser()` from `lib/session.ts`, `userOwnsList()` from `lib/lists.ts`).
+  (`requireUser()` / `getCurrentUser()` from `lib/session.ts`, `userOwnsList()` from `lib/lists.ts`).
+
+## API
+
+Users create API keys on the settings page (Better Auth `api-key` plugin, table `api_keys`).
+Send a key as `x-api-key: <key>` or `Authorization: Bearer <key>`. Keys work only on the
+lists API below, not on `/api/auth/*`, and are rate limited to 100 requests a minute (429 with `Retry-After`).
+
+| Method | Path | |
+|--------|------|-|
+| GET | `/api/lists` | your lists |
+| POST | `/api/lists` | create (`name`, optional `description`, `groups`, `countries`) |
+| GET | `/api/lists/:id` | one list with its countries |
+| PATCH | `/api/lists/:id` | update `name`, `description`, `groups`, `is_public`, `is_discoverable` |
+| DELETE | `/api/lists/:id` | delete |
+| GET | `/api/lists/:id/countries` | countries in a list |
+| POST | `/api/lists/:id/countries` | add (`country_code`, `country_name`, optional `region_code`, `notes`, `color`, `group_id`) |
+| PATCH | `/api/lists/:id/countries/:countryId` | update a country |
+| DELETE | `/api/lists/:id/countries/:countryId` | remove a country |
+
+```bash
+curl -H "x-api-key: $KEY" https://mycountrylist.com/api/lists
+```
+
+User-facing docs: `/docs/api` (`app/docs/api/page.tsx`); keep it in sync when routes change.
+Routes authenticate with `requireUser()` from `lib/session.ts` (key or session) and parse bodies with
+`readJson()` from `lib/api.ts` (400 on invalid JSON).
 
 ## Deploying with Kamal
 

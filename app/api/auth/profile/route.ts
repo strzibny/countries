@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { readJson } from '@/lib/api'
 import { get, now } from '@/lib/db'
 import { getCurrentUser } from '@/lib/session'
 
@@ -26,7 +27,9 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { full_name, avatar_url } = await request.json()
+  const body = await readJson(request)
+  if (body instanceof Response) return body
+  const { full_name, avatar_url } = body
 
   try {
     const profile = get(

@@ -1,17 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { readJson } from '@/lib/api'
 import { all, db, get, now } from '@/lib/db'
 import { checkRegion, toList, type ListRow } from '@/lib/lists'
 import { hasRegions } from '@/lib/regions'
-import { getCurrentUser } from '@/lib/session'
+import { requireUser } from '@/lib/session'
 
 // GET /api/lists - Fetch all user's lists with country counts
 export async function GET() {
   try {
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
 
     const lists = all<ListRow>(
       `SELECT l.*,
@@ -41,15 +40,14 @@ interface NewCountry {
 // POST /api/lists - Create new list (optionally with countries)
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
 
-    const body = await request.json()
+    const body = await readJson(request)
+    if (body instanceof Response) return body
     const { name, description, countries, groups } = body
 
-    if (!name || typeof name !== 'string') {
+    if (typeof name !== 'string' || !name.trim()) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 })
     }
 

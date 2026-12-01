@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Loader2, User, Mail, Camera } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { ApiKeysCard } from "@/components/settings/api-keys-card"
 
 export default function SettingsPage() {
   const { profile, refreshProfile, isLoading: authLoading } = useAuth()
@@ -152,6 +153,8 @@ export default function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+
+        <ApiKeysCard />
       </div>
     </div>
   )

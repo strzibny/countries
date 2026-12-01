@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
+import { readJson } from '@/lib/api'
 import { all, get, isUuid, now, run, type Param } from '@/lib/db'
 import { toList, type ListRow } from '@/lib/lists'
-import { getCurrentUser } from '@/lib/session'
+import { requireUser } from '@/lib/session'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -9,10 +10,8 @@ type Params = { params: Promise<{ id: string }> }
 export async function GET(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
     if (!isUuid(id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
@@ -35,16 +34,19 @@ export async function GET(request: Request, { params }: Params) {
 export async function PATCH(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
     if (!isUuid(id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    const body = await request.json()
+    const body = await readJson(request)
+    if (body instanceof Response) return body
     const { name, description, groups, is_public, is_discoverable } = body
+
+    if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+      return NextResponse.json({ error: 'Name is required' }, { status: 400 })
+    }
 
     const current = get<{ is_public: number }>(
       'SELECT is_public FROM country_lists WHERE id = ? AND user_id = ?',
@@ -69,7 +71,7 @@ export async function PATCH(request: Request, { params }: Params) {
       values.push(value)
     }
 
-    if (name !== undefined) set('name', String(name).trim())
+    if (name !== undefined) set('name', name.trim())
     if (description !== undefined) set('description', description?.trim() || null)
     if (groups !== undefined) set('groups', JSON.stringify(Array.isArray(groups) ? groups : []))
     if (is_public !== undefined) set('is_public', is_public ? 1 : 0)
@@ -102,10 +104,8 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
 
     if (isUuid(id)) {
       run('DELETE FROM country_lists WHERE id = ? AND user_id = ?', id, user.id)

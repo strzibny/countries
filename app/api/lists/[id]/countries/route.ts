@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { readJson } from '@/lib/api'
 import { all, get, isUniqueViolation, now } from '@/lib/db'
 import { checkRegion, userOwnsList } from '@/lib/lists'
 import { hasRegions } from '@/lib/regions'
-import { getCurrentUser } from '@/lib/session'
+import { requireUser } from '@/lib/session'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -11,10 +12,8 @@ type Params = { params: Promise<{ id: string }> }
 export async function GET(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
     if (!userOwnsList(id, user.id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
@@ -32,15 +31,15 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const user = await requireUser()
+    if (user instanceof Response) return user
     if (!userOwnsList(id, user.id)) {
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    const { country_code, region_code, country_name, notes, color, group_id } = await request.json()
+    const body = await readJson(request)
+    if (body instanceof Response) return body
+    const { country_code, region_code, country_name, notes, color, group_id } = body
 
     if (!country_code || !country_name) {
       return NextResponse.json({ error: 'country_code and country_name are required' }, { status: 400 })
