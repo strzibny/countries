@@ -1,17 +1,15 @@
 import type { Metadata } from 'next'
+import { pageMetadata } from '@/lib/seo'
 import Link from 'next/link'
 import { KeyRound } from 'lucide-react'
 import { SiteHeader } from '@/components/site-header'
 import { Button } from '@/components/ui/button'
 
-export const metadata: Metadata = {
-  title: 'API - MyCountryList',
+export const metadata: Metadata = pageMetadata({
+  title: 'API',
   description: 'Manage your country lists from scripts and other apps with the MyCountryList API.',
-  openGraph: {
-    title: 'API - MyCountryList',
-    description: 'Manage your country lists from scripts and other apps with the MyCountryList API.',
-  },
-}
+  path: '/docs/api',
+})
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://mycountrylist.com'
 

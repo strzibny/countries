@@ -11,8 +11,9 @@ import { getCurrentUser } from '@/lib/session'
 import { UserActions } from './user-actions'
 
 export const metadata: Metadata = {
-  title: 'Admin - MyCountryList',
+  title: 'Admin',
   robots: { index: false, follow: false },
+  alternates: null,
 }
 
 const number = new Intl.NumberFormat('en')

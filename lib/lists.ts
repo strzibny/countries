@@ -117,3 +117,49 @@ export function resolveGroup(groups: CountryGroup[], groupId: unknown, color: un
   }
   return resolved
 }
+
+export interface PublicListCountry {
+  id: string
+  country_code: string
+  region_code: string | null
+  country_name: string
+  notes: string | null
+  color: string | null
+  group_id: string | null
+}
+
+export interface PublicList {
+  id: string
+  name: string
+  description: string | null
+  is_public: boolean
+  is_discoverable: boolean
+  groups: CountryGroup[]
+  created_at: string
+  updated_at: string
+  owner_name: string
+  countries: PublicListCountry[]
+}
+
+/**
+ * A list as anyone may see it: only lists that are explicitly public, of owners who aren't
+ * suspended, with the owner's name only (never email). Null when there's no such list.
+ */
+export function getPublicList(id: string): PublicList | null {
+  if (!isUuid(id)) return null
+  const row = get<ListRow>(
+    `SELECT l.id, l.name, l.description, l.is_public, l.is_discoverable, l.groups, l.created_at, l.updated_at,
+            coalesce(nullif(p.full_name, ''), 'Anonymous') AS owner_name
+       FROM country_lists l
+       LEFT JOIN profiles p ON p.id = l.user_id
+      WHERE l.id = ? AND l.is_public = 1 AND p.suspended_at IS NULL`,
+    id,
+  )
+  if (!row) return null
+  const countries = all<PublicListCountry>(
+    `SELECT id, country_code, region_code, country_name, notes, color, group_id
+       FROM list_countries WHERE list_id = ? ORDER BY created_at`,
+    id,
+  )
+  return { ...(toList(row) as unknown as Omit<PublicList, 'countries'>), countries }
+}
