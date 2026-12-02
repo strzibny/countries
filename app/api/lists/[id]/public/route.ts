@@ -10,13 +10,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'List not found' }, { status: 404 })
     }
 
-    // Only lists that are explicitly public. Owner's name only, never email.
+    // Only lists that are explicitly public, of owners who aren't suspended. Owner's name only, never email.
     const list = get<ListRow>(
       `SELECT l.id, l.name, l.description, l.is_public, l.groups, l.created_at,
               coalesce(nullif(p.full_name, ''), 'Anonymous') AS owner_name
          FROM country_lists l
          LEFT JOIN profiles p ON p.id = l.user_id
-        WHERE l.id = ? AND l.is_public = 1`,
+        WHERE l.id = ? AND l.is_public = 1 AND p.suspended_at IS NULL`,
       id,
     )
     if (!list) {

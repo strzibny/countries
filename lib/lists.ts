@@ -3,7 +3,7 @@ import { DEFAULT_COLOR, type CountryGroup } from '@/types/database'
 import { findRegion, regionParent } from '@/lib/regions'
 
 /**
- * Ownership check that replaces Supabase's row-level security: every list
+ * Ownership check: every list
  * route must call this (or filter by user_id) before touching a list.
  */
 export function userOwnsList(listId: string, userId: string) {
@@ -18,7 +18,7 @@ export interface ListRow {
   [key: string]: unknown
 }
 
-/** SQLite stores booleans as 0/1 and JSON as text; give the API the same shapes Supabase did. */
+/** SQLite stores booleans as 0/1 and JSON as text; give the API real booleans and arrays. */
 export function toList(row: ListRow): Record<string, unknown> {
   const list: Record<string, unknown> = {
     ...row,

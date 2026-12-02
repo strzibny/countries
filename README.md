@@ -72,12 +72,15 @@ must be one of its list's groups, and a group with countries can't be removed (t
 ```bash
 npm test             # once
 npm run test:watch
+npm run test:coverage  # the admin area must stay at 100% (see vitest.config.mts)
 ```
 
 Vitest (`tests/`). Each test file gets its own SQLite database, migrated with `scripts/db-migrate.mjs`,
 and calls the route handlers directly with real API keys (only `next/headers` is stubbed,
 in `tests/setup.ts`). `tests/db` checks the migrations and triggers on in-memory databases,
-`tests/api` the lists API, `tests/lib` the shared helpers, `tests/scripts` the Supabase import.
+`tests/api` the lists API, `tests/lib` the shared helpers, `tests/admin` the admin page and its actions
+(signed in with a real session cookie, `tests/helpers/session.ts`), and `tests/components` client
+components in jsdom (opted into per file with `// @vitest-environment jsdom`).
 Vitest is pinned to 4.x because 5 needs Node 22.12+ (local Node is 20.10; the image uses 24).
 
 ## Deploying with Kamal
@@ -97,33 +100,3 @@ The database is `/app/storage/production.sqlite3` on the `mycountrylist_storage`
 This is a single-server setup: don't add a second web host without moving off SQLite.
 
 Aliases: `kamal logs`, `kamal console` (bash in the app container), `kamal db` (sqlite3 shell).
-
-### Cutover from Vercel
-
-1. A day ahead: lower the TTL of the `mycountrylist.com` A record at Forpsi to 300s
-   (`www` is a CNAME to it, so it follows).
-2. Google Cloud Console: add `https://mycountrylist.com/api/auth/callback/google` as a redirect URI.
-3. `kamal setup` — the app boots with an empty database.
-4. Re-export from Supabase and import (see below) so no recent edits are lost.
-5. Point the A record at the VPS. Check sign-in, lists, and `https://www.mycountrylist.com` -> apex.
-6. After a quiet week: remove the Supabase redirect URI, pause Supabase, delete the Vercel project.
-
-## Migrating data from Supabase (one-off)
-
-```bash
-# 1. Export everything (users, Google identities, lists, countries) to .data/ (gitignored)
-npm run data:export
-
-# 2a. Local: import into storage/development.sqlite3 (--dry-run to rehearse, --replace to redo)
-npm run db:migrate
-npm run data:import -- --dry-run
-npm run data:import
-
-# 2b. Production, after `kamal setup`: pipe the export into the running container
-# (single quotes: the container lookup must run on the server, not locally)
-ssh root@<SERVER_IP> 'docker exec -i $(docker ps -qf label=service=mycountrylist -f label=role=web | head -1) \
-  node scripts/import-supabase-export.mjs -' < .data/supabase-export.json
-```
-
-All ids are preserved. Sessions are not copied, so everyone signs in with Google once.
-Delete `.data/supabase-export.json` once the migration is done (it contains users' emails).

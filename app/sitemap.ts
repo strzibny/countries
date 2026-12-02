@@ -28,9 +28,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   // Add all public + discoverable lists
   try {
     const lists = all<{ id: string; updated_at: string }>(
-      `SELECT id, updated_at FROM country_lists
-        WHERE is_public = 1 AND is_discoverable = 1
-        ORDER BY updated_at DESC
+      `SELECT l.id, l.updated_at FROM country_lists l
+         JOIN profiles p ON p.id = l.user_id
+        WHERE l.is_public = 1 AND l.is_discoverable = 1 AND p.suspended_at IS NULL
+        ORDER BY l.updated_at DESC
         LIMIT 1000`,
     )
 

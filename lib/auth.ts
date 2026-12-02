@@ -1,10 +1,12 @@
 import { apiKey } from '@better-auth/api-key'
 import { betterAuth } from 'better-auth'
+import { APIError } from 'better-auth/api'
 import { nextCookies } from 'better-auth/next-js'
+import { isSuspended } from '@/lib/admin-data'
 import { db } from '@/lib/db'
 
 // Table and column names match db/migrations/001_initial.sql. `profiles` is the
-// user table, so ids migrated from Supabase keep working as foreign keys.
+// user table, referenced by every other table's user_id.
 // With SQLite, Better Auth stores dates as ISO strings and booleans as 0/1.
 export const auth = betterAuth({
   database: db,
@@ -57,8 +59,8 @@ export const auth = betterAuth({
       createdAt: 'created_at',
       updatedAt: 'updated_at',
     },
-    // Migrated users whose Google id could not be copied get linked to their
-    // existing profile by (Google-verified) email on first sign-in.
+    // A Google account signing in with the email of an existing profile is linked
+    // to it (Google verifies the email).
     accountLinking: {
       enabled: true,
       trustedProviders: ['google'],
@@ -70,6 +72,23 @@ export const auth = betterAuth({
       expiresAt: 'expires_at',
       createdAt: 'created_at',
       updatedAt: 'updated_at',
+    },
+  },
+
+  // Suspended users (see /admin) can't sign in. Their existing sessions are deleted
+  // when they're suspended; a Google sign-in lands back on /login with this message.
+  databaseHooks: {
+    session: {
+      create: {
+        async before(session) {
+          if (isSuspended(session.userId)) {
+            throw new APIError('FORBIDDEN', {
+              code: 'ACCOUNT_SUSPENDED',
+              message: 'Your account has been suspended.',
+            })
+          }
+        },
+      },
     },
   },
 

@@ -3,6 +3,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button"
 import Link from "next/link"
+import { Suspense } from "react"
+import { SignInError } from "@/components/auth/sign-in-error"
 
 export default function LoginPage() {
   return (
@@ -20,6 +22,9 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <Suspense>
+            <SignInError />
+          </Suspense>
           <GoogleSignInButton className="w-full" size="lg" />
         </CardContent>
         <CardFooter className="flex justify-center">

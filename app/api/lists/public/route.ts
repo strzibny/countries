@@ -16,7 +16,7 @@ export async function GET(request: Request) {
               coalesce(nullif(p.full_name, ''), 'Anonymous') AS owner_name
          FROM country_lists l
          LEFT JOIN profiles p ON p.id = l.user_id
-        WHERE l.is_public = 1 AND l.is_discoverable = 1
+        WHERE l.is_public = 1 AND l.is_discoverable = 1 AND p.suspended_at IS NULL
           AND (? IS NULL OR l.name LIKE ? ESCAPE '\\')
         ORDER BY l.updated_at DESC
         LIMIT 50`,

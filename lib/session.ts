@@ -1,5 +1,6 @@
 import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { isSuspended } from '@/lib/admin-data'
 import { auth } from '@/lib/auth'
 
 /** The signed-in user for the current request (session cookie only), or null. */
@@ -59,5 +60,8 @@ export async function requireUser(): Promise<CurrentUser | Response> {
 
   const ctx = await auth.$context
   const user = await ctx.internalAdapter.findUserById(result.key.referenceId)
-  return (user as CurrentUser | null) ?? unauthorized('Invalid API key')
+  if (!user) return unauthorized('Invalid API key')
+  // Keys outlive sessions, so a suspended user's keys are refused here
+  if (isSuspended(user.id)) return NextResponse.json({ error: 'Account suspended' }, { status: 403 })
+  return user as CurrentUser
 }
