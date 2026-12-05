@@ -11,7 +11,7 @@ export function SignInError() {
     ? params.get("error_description") || "Your account has been suspended."
     : "Could not sign you in. Please try again."
   return (
-    <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-center text-sm text-red-700">
+    <p role="alert" className="rounded-md bg-red-500/10 px-3 py-2 text-center text-sm text-red-300">
       {message}
     </p>
   )

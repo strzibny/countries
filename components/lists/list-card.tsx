@@ -46,8 +46,8 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
           <CardHeader className="pb-2">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-lg bg-blue-100 flex items-center justify-center">
-                  <Globe className="h-5 w-5 text-blue-600" />
+                <div className="h-10 w-10 rounded-lg bg-blue-500/15 flex items-center justify-center">
+                  <Globe className="h-5 w-5 text-blue-400" />
                 </div>
                 <div>
                   <CardTitle className="text-lg">{list.name}</CardTitle>
@@ -60,9 +60,9 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
           </CardHeader>
           <CardContent>
             {list.description && (
-              <p className="text-sm text-gray-500 line-clamp-2 mb-3">{list.description}</p>
+              <p className="text-sm text-muted-foreground line-clamp-2 mb-3">{list.description}</p>
             )}
-            <p className="text-xs text-gray-400">Updated {formattedDate}</p>
+            <p className="text-xs text-muted-foreground">Updated {formattedDate}</p>
           </CardContent>
         </Link>
 
@@ -99,7 +99,7 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
               </DropdownMenuItem>
               {onDelete && (
                 <DropdownMenuItem
-                  className="text-red-600 focus:text-red-600"
+                  className="text-red-400 focus:text-red-400"
                   onClick={(e) => {
                     e.preventDefault()
                     onDelete(list.id)
@@ -124,8 +124,8 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
             <div className="flex items-center justify-between">
               <Label htmlFor={`public-${list.id}`} className="cursor-pointer flex-1">
                 <div>
-                  <span className="text-sm font-medium text-gray-900">Public</span>
-                  <p className="text-xs text-gray-500 font-normal">Anyone with the link can view</p>
+                  <span className="text-sm font-medium text-foreground">Public</span>
+                  <p className="text-xs text-muted-foreground font-normal">Anyone with the link can view</p>
                 </div>
               </Label>
               <Switch
@@ -152,8 +152,8 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
             <div className="flex items-center justify-between">
               <Label htmlFor={`discoverable-${list.id}`} className="cursor-pointer flex-1">
                 <div>
-                  <span className="text-sm font-medium text-gray-900">Discoverable</span>
-                  <p className="text-xs text-gray-500 font-normal">Appears on the public browse page</p>
+                  <span className="text-sm font-medium text-foreground">Discoverable</span>
+                  <p className="text-xs text-muted-foreground font-normal">Appears on the public browse page</p>
                 </div>
               </Label>
               <Switch

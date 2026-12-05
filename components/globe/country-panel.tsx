@@ -105,20 +105,20 @@ export function CountryPanel({
   if (selections.length === 0 && groups.length === 0) {
     return (
       <div className={`flex flex-col items-center justify-center p-6 text-center ${className}`}>
-        <div className="text-gray-400 mb-2">
+        <div className="text-muted-foreground mb-2">
           <svg className="w-12 h-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </div>
-        <p className="text-gray-500 text-sm">Click on countries to select them</p>
+        <p className="text-muted-foreground text-sm">Click on countries to select them</p>
       </div>
     )
   }
 
   return (
     <div className={`flex flex-col h-full ${className}`}>
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-        <h3 className="font-medium text-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+        <h3 className="font-medium text-foreground">
           Selected ({countCountries(selections)})
         </h3>
         {onAddCountry && (
@@ -146,18 +146,18 @@ export function CountryPanel({
               />
               <div className="max-h-48 overflow-y-auto">
                 {countrySearch.length === 0 ? (
-                  <p className="text-xs text-gray-400 text-center py-2">
+                  <p className="text-xs text-muted-foreground text-center py-2">
                     Type to search countries...
                   </p>
                 ) : availableCountries.length === 0 ? (
-                  <p className="text-xs text-gray-400 text-center py-2">
+                  <p className="text-xs text-muted-foreground text-center py-2">
                     No matches found
                   </p>
                 ) : (
                   availableCountries.map((country) => (
                     <button
                       key={country.code}
-                      className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-gray-100 rounded"
+                      className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-muted rounded"
                       onClick={() => {
                         onAddCountry(country.code, country.name)
                         setShowAddCountry(false)
@@ -166,7 +166,7 @@ export function CountryPanel({
                     >
                       <span>{getFlagEmoji(country.code)}</span>
                       <span>{country.name}</span>
-                      <span className="text-gray-400 text-xs ml-auto">{country.code}</span>
+                      <span className="text-muted-foreground text-xs ml-auto">{country.code}</span>
                     </button>
                   ))
                 )}
@@ -181,7 +181,7 @@ export function CountryPanel({
           {/* Groups Section */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-gray-700">Groups</h4>
+              <h4 className="text-sm font-medium text-foreground/80">Groups</h4>
               <Button
                 variant="ghost"
                 size="sm"
@@ -195,7 +195,7 @@ export function CountryPanel({
 
             {/* Add Group Form */}
             {showAddGroup && (
-              <div className="mb-3 p-3 bg-gray-50 rounded-lg space-y-2">
+              <div className="mb-3 p-3 bg-muted/50 rounded-lg space-y-2">
                 <Input
                   placeholder="Group name..."
                   value={newGroupName}
@@ -235,13 +235,13 @@ export function CountryPanel({
 
             {/* Group List */}
             {groups.length === 0 && !showAddGroup && (
-              <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be red by default.</p>
+              <p className="text-xs text-muted-foreground mb-3">No groups yet. Countries will be red by default.</p>
             )}
 
             {groupedCountries.map(({ group, countries, count }) => (
               <div key={group.id} className="mb-3">
                 {editingGroupId === group.id ? (
-                  <div className="p-2 bg-gray-50 rounded-lg space-y-2 mb-2">
+                  <div className="p-2 bg-muted/50 rounded-lg space-y-2 mb-2">
                     <Input
                       value={editGroupName}
                       onChange={(e) => setEditGroupName(e.target.value)}
@@ -270,7 +270,7 @@ export function CountryPanel({
                   </div>
                 ) : (
                   <div
-                    className="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-50 group"
+                    className="flex items-center gap-2 p-2 rounded-lg hover:bg-muted/50 group"
                     style={{ borderLeft: `4px solid ${group.color}` }}
                   >
                     <div
@@ -278,7 +278,7 @@ export function CountryPanel({
                       style={{ backgroundColor: group.color }}
                     />
                     <span className="text-sm font-medium flex-1">{group.name}</span>
-                    <span className="text-xs text-gray-400">{count}</span>
+                    <span className="text-xs text-muted-foreground">{count}</span>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -290,7 +290,7 @@ export function CountryPanel({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 text-red-500"
+                      className="h-6 w-6 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 text-red-400"
                       onClick={() => onRemoveGroup(group.id)}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -317,7 +317,7 @@ export function CountryPanel({
           {/* Ungrouped Countries */}
           {ungroupedCountries.length > 0 && (
             <div>
-              <h4 className="text-sm font-medium text-gray-700 mb-2">
+              <h4 className="text-sm font-medium text-foreground/80 mb-2">
                 {groups.length > 0 ? 'Ungrouped' : 'Countries'}
               </h4>
               {ungroupedCountries.map(({ row, regions }) => (
@@ -337,7 +337,7 @@ export function CountryPanel({
       </ScrollArea>
 
       {showSaveButton && onSave && (
-        <div className="p-4 border-t border-gray-200">
+        <div className="p-4 border-t border-border">
           <Button
             className="w-full"
             onClick={onSave}
@@ -375,26 +375,26 @@ function CountryItem({ country, regions = [], groups, onRemove, onUpdateNotes, o
 
   return (
     <div
-      className={isRegion ? 'bg-white rounded-md p-2 mt-1.5' : 'bg-gray-50 rounded-lg p-3 ml-2 mb-2'}
+      className={isRegion ? 'bg-card rounded-md p-2 mt-1.5' : 'bg-muted/50 rounded-lg p-3 ml-2 mb-2'}
       style={{ borderLeft: `4px solid ${country.color}` }}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           {isRegion ? (
-            <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{country.region_code!.split('-')[1]}</span>
+            <span className="text-[10px] font-semibold text-muted-foreground border border-border rounded px-1">{country.region_code!.split('-')[1]}</span>
           ) : (
             <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
           )}
-          <span className="font-medium text-gray-900 text-sm">{country.country_name}</span>
+          <span className="font-medium text-foreground text-sm">{country.country_name}</span>
           {regions.length > 0 && (
-            <span className="text-xs text-gray-400 shrink-0">{regionNoun(country.country_code, regions.length)}</span>
+            <span className="text-xs text-muted-foreground shrink-0">{regionNoun(country.country_code, regions.length)}</span>
           )}
         </div>
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
-            className={`h-6 w-6 ${country.notes ? 'text-amber-500' : 'text-gray-400'}`}
+            className={`h-6 w-6 ${country.notes ? 'text-amber-500' : 'text-muted-foreground'}`}
             onClick={() => { setNotesValue(country.notes); setShowNotesDialog(true) }}
             title="Edit notes"
           >
@@ -404,12 +404,12 @@ function CountryItem({ country, regions = [], groups, onRemove, onUpdateNotes, o
             <Button
               variant="ghost"
               size="icon"
-              className="h-6 w-6 text-gray-400"
+              className="h-6 w-6 text-muted-foreground"
               onClick={() => setShowGroupSelect(!showGroupSelect)}
               title="Change group"
             >
               <div
-                className="w-4 h-4 rounded-full border-2 border-gray-300"
+                className="w-4 h-4 rounded-full border-2 border-border"
                 style={{ backgroundColor: country.color }}
               />
             </Button>
@@ -417,7 +417,7 @@ function CountryItem({ country, regions = [], groups, onRemove, onUpdateNotes, o
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 text-gray-400 hover:text-red-500"
+            className="h-6 w-6 text-muted-foreground hover:text-red-400"
             onClick={() => onRemove(key)}
             title={!isRegion && REGION_COUNTRIES[country.country_code] ? `Remove ${country.country_name} and all its ${REGION_COUNTRIES[country.country_code].noun[1]}` : 'Remove'}
           >
@@ -428,14 +428,14 @@ function CountryItem({ country, regions = [], groups, onRemove, onUpdateNotes, o
 
       {/* Notes preview */}
       {country.notes && (
-        <p className="text-xs text-gray-500 mt-1 truncate">{country.notes}</p>
+        <p className="text-xs text-muted-foreground mt-1 truncate">{country.notes}</p>
       )}
 
       {/* Group selector */}
       {showGroupSelect && groups.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2">
           <button
-            className={`px-2 py-1 text-xs rounded border ${!country.group_id ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}
+            className={`px-2 py-1 text-xs rounded border ${!country.group_id ? 'border-blue-500 bg-blue-500/10' : 'border-border'}`}
             onClick={() => { onUpdateCountryGroup(key, null); setShowGroupSelect(false) }}
           >
             None
@@ -443,7 +443,7 @@ function CountryItem({ country, regions = [], groups, onRemove, onUpdateNotes, o
           {groups.map((g) => (
             <button
               key={g.id}
-              className={`px-2 py-1 text-xs rounded border flex items-center gap-1 ${country.group_id === g.id ? 'border-gray-800 bg-gray-100' : 'border-gray-200'}`}
+              className={`px-2 py-1 text-xs rounded border flex items-center gap-1 ${country.group_id === g.id ? 'border-foreground bg-muted' : 'border-border'}`}
               onClick={() => { onUpdateCountryGroup(key, g.id); setShowGroupSelect(false) }}
             >
               <div className="w-2 h-2 rounded-full" style={{ backgroundColor: g.color }} />

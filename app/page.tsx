@@ -500,13 +500,13 @@ export default function Home() {
                       <DropdownMenuLabel className="font-normal">
                         <div className="flex flex-col space-y-1">
                           <p className="text-sm font-medium leading-none">{profile?.full_name || 'User'}</p>
-                          <p className="text-xs leading-none text-gray-500">{profile?.email}</p>
+                          <p className="text-xs leading-none text-muted-foreground">{profile?.email}</p>
                         </div>
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
                       <AccountMenuItems />
                       <DropdownMenuItem
-                        className="cursor-pointer text-red-600 focus:text-red-600"
+                        className="cursor-pointer text-red-400 focus:text-red-400"
                         onClick={() => signOut()}
                       >
                         <LogOut className="mr-2 h-4 w-4" />
@@ -549,13 +549,13 @@ export default function Home() {
 
         {/* Zoomed into a country: pick its regions for one group */}
         {focus && focusCountry && (
-          <div className="absolute top-16 inset-x-2 md:top-20 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg pl-3 md:pl-4 pr-2 py-2 flex items-center gap-2 md:gap-3">
+          <div className="absolute top-16 inset-x-2 md:top-20 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-10 bg-card/90 backdrop-blur border border-border rounded-lg shadow-lg pl-3 md:pl-4 pr-2 py-2 flex items-center gap-2 md:gap-3">
             <span className="text-xl">{getFlagEmoji(focusCountry)}</span>
             <div className="text-sm min-w-0 flex-1">
               <div className="flex items-center gap-2 min-w-0">
-                <p className="font-medium text-gray-900 truncate">{focusCountryName}</p>
+                <p className="font-medium text-foreground truncate">{focusCountryName}</p>
                 {activeGroups.length > 0 && (
-                  <label className="flex shrink-0 items-center gap-1.5 rounded-md border border-gray-200 pl-2 pr-1 py-0.5 text-xs text-gray-700" title="Group you're picking for">
+                  <label className="flex shrink-0 items-center gap-1.5 rounded-md border border-border pl-2 pr-1 py-0.5 text-xs text-foreground/80" title="Group you're picking for">
                     <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: focusGroup?.color ?? DEFAULT_COLOR }} />
                     <select
                       className="bg-transparent outline-none cursor-pointer"
@@ -568,7 +568,7 @@ export default function Home() {
                   </label>
                 )}
               </div>
-              <p className="text-xs text-gray-500 truncate">
+              <p className="text-xs text-muted-foreground truncate">
                 {!focusCountrySelected
                   ? activeGroups.length > 0 ? 'Not in this group yet' : 'Not in your list'
                   : focusRegionCount > 0
@@ -580,7 +580,7 @@ export default function Home() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-gray-500 hover:text-red-600"
+                className="text-muted-foreground hover:text-red-400"
                 onClick={() => removeFromActive(rowKeyOf(focusCountry, null, focus.group))}
                 title={`Remove ${focusCountryName}${focusRegionCount > 0 ? ` and its ${REGION_COUNTRIES[focusCountry]?.noun[1] ?? 'regions'}` : ''}${focusGroup ? ` from ${focusGroup.name}` : ''}`}
               >
@@ -614,7 +614,7 @@ export default function Home() {
         {panelView === 'none' && !editingListId && selections.length > 0 && (
           <button
             onClick={() => setPanelView('selection')}
-            className="hidden md:flex absolute bottom-6 right-6 z-10 bg-white rounded-lg shadow-lg px-4 py-3 items-center gap-3 hover:shadow-xl transition-shadow"
+            className="hidden md:flex absolute bottom-6 right-6 z-10 bg-card/90 backdrop-blur border border-border rounded-lg shadow-lg px-4 py-3 items-center gap-3 hover:shadow-xl transition-shadow"
           >
             <div className="flex -space-x-2">
               {[...new Set(selections.filter(s => !s.region_code).map(s => s.country_code))].slice(0, 3).map((code) => (
@@ -624,22 +624,22 @@ export default function Home() {
               ))}
             </div>
             <div className="text-left">
-              <p className="font-medium text-gray-900">
+              <p className="font-medium text-foreground">
                 {countCountries(selections)} {countCountries(selections) === 1 ? 'country' : 'countries'}
               </p>
-              <p className="text-xs text-gray-500">Click to view</p>
+              <p className="text-xs text-muted-foreground">Click to view</p>
             </div>
-            <ChevronRight className="h-5 w-5 text-gray-400" />
+            <ChevronRight className="h-5 w-5 text-muted-foreground" />
           </button>
         )}
 
         {/* Instructions overlay (when no selections and not editing) */}
         {selections.length === 0 && !editingListId && isHydrated && panelView !== 'lists' && (
-          <div className="absolute bottom-3 inset-x-3 md:bottom-6 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg px-4 py-3 md:px-6 md:py-4 text-center">
-            <h2 className="text-base md:text-lg font-semibold text-gray-900 mb-1">
+          <div className="absolute bottom-3 inset-x-3 md:bottom-6 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-10 bg-card/90 backdrop-blur border border-border rounded-lg shadow-lg px-4 py-3 md:px-6 md:py-4 text-center">
+            <h2 className="text-base md:text-lg font-semibold text-foreground mb-1">
               Create your country list
             </h2>
-            <p className="text-gray-600 text-sm">
+            <p className="text-foreground/80 text-sm">
               <span className="md:hidden">Tap</span><span className="hidden md:inline">Click</span> on countries to select them, then save your list
             </p>
           </div>
@@ -648,8 +648,8 @@ export default function Home() {
         {/* Side panel - Selection */}
         {panelView === 'selection' && !editingListId && (
           <SidePanel onClose={() => setPanelView('none')}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-              <h3 className="font-medium text-gray-900">Your Selection</h3>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <h3 className="font-medium text-foreground">Your Selection</h3>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPanelView('none')}>
                 <X className="h-4 w-4" />
               </Button>
@@ -676,41 +676,41 @@ export default function Home() {
         {/* Side panel - Lists */}
         {panelView === 'lists' && (
           <SidePanel onClose={() => setPanelView('none')}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-              <h3 className="font-medium text-gray-900">My lists</h3>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <h3 className="font-medium text-foreground">My lists</h3>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPanelView('none')}>
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <div className="p-4 border-b border-gray-200">
+            <div className="p-4 border-b border-border">
               <Button className="w-full" onClick={handleNewList}>
                 New list
               </Button>
             </div>
             <ScrollArea className="flex-1">
               {isLoadingLists ? (
-                <div className="p-4 text-center text-gray-500">Loading...</div>
+                <div className="p-4 text-center text-muted-foreground">Loading...</div>
               ) : lists.length === 0 ? (
-                <div className="p-4 text-center text-gray-500">No lists yet</div>
+                <div className="p-4 text-center text-muted-foreground">No lists yet</div>
               ) : (
                 <div className="p-2 space-y-2">
                   {lists.map((list) => (
                     <div
                       key={list.id}
-                      className="p-3 rounded-lg border border-gray-200 hover:border-blue-300 hover:bg-blue-50 cursor-pointer transition-colors group"
+                      className="p-3 rounded-lg border border-border hover:border-blue-500/50 hover:bg-blue-500/10 cursor-pointer transition-colors group"
                       onClick={() => fetchListDetail(list.id)}
                     >
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="font-medium text-gray-900">{list.name}</p>
-                          <p className="text-xs text-gray-500">
+                          <p className="font-medium text-foreground">{list.name}</p>
+                          <p className="text-xs text-muted-foreground">
                             {list.country_count} {list.country_count === 1 ? 'country' : 'countries'}
                           </p>
                         </div>
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 text-gray-400 hover:text-red-500"
+                          className="h-8 w-8 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 text-muted-foreground hover:text-red-400"
                           onClick={(e) => { e.stopPropagation(); handleDeleteList(list.id) }}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -758,7 +758,7 @@ export default function Home() {
           const rows = editingListId ? editSelections : selections
           const count = countCountries(rows)
           return (
-            <div className="md:hidden absolute inset-x-3 bottom-3 z-10 flex items-center gap-2 rounded-xl bg-white shadow-lg p-2 pl-3">
+            <div className="md:hidden absolute inset-x-3 bottom-3 z-10 flex items-center gap-2 rounded-xl bg-card/90 backdrop-blur border border-border shadow-lg p-2 pl-3">
               <button
                 className="flex flex-1 min-w-0 items-center gap-3 text-left"
                 onClick={() => setPanelView(editingListId ? 'list-detail' : 'selection')}
@@ -769,14 +769,14 @@ export default function Home() {
                   ))}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p key={count} className="font-medium text-gray-900 truncate animate-in zoom-in-90 duration-300">
+                  <p key={count} className="font-medium text-foreground truncate animate-in zoom-in-90 duration-300">
                     {count} {count === 1 ? 'country' : 'countries'}
                   </p>
-                  <p className="text-xs text-gray-500 truncate">
+                  <p className="text-xs text-muted-foreground truncate">
                     {editingListId ? selectedList?.name : 'Tap to view'}
                   </p>
                 </div>
-                <ChevronUp className="h-5 w-5 text-gray-400 shrink-0" />
+                <ChevronUp className="h-5 w-5 text-muted-foreground shrink-0" />
               </button>
               {!editingListId && (
                 <Button className="bg-blue-600 hover:bg-blue-700" onClick={handleSaveClick}>
@@ -808,9 +808,9 @@ export default function Home() {
       {pendingCountry && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setPendingCountry(null)} />
-          <div className="relative bg-white rounded-lg shadow-xl p-4 w-72">
-            <h3 className="font-medium text-gray-900 mb-1">{pendingCountry.countryName}</h3>
-            <p className="text-sm text-gray-500 mb-3">
+          <div className="relative bg-card border border-border rounded-lg shadow-xl p-4 w-72">
+            <h3 className="font-medium text-foreground mb-1">{pendingCountry.countryName}</h3>
+            <p className="text-sm text-muted-foreground mb-3">
               {pendingCountry.focusAfter
                 ? `Which group are you picking ${REGION_COUNTRIES[pendingCountry.countryCode]?.noun[1] ?? 'regions'} for?`
                 : 'Choose the groups it’s in'}
@@ -824,21 +824,21 @@ export default function Home() {
                     role={pendingGroups ? 'checkbox' : undefined}
                     aria-checked={pendingGroups ? checked : undefined}
                     className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${
-                      checked ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50'
+                      checked ? 'border-foreground bg-muted/50' : 'border-border hover:bg-muted/50'
                     }`}
                     onClick={() => handleSelectGroup(g.id)}
                   >
                     <div className="w-4 h-4 rounded-full" style={{ backgroundColor: g.color }} />
                     <span className="text-sm flex-1">{g.name}</span>
                     {pendingCountry.focusAfter && <PickedCount list={allSelections} countryCode={pendingCountry.countryCode} groupId={g.id} />}
-                    {checked && <Check className="h-4 w-4 text-gray-900" />}
+                    {checked && <Check className="h-4 w-4 text-foreground" />}
                   </button>
                 )
               })}
             </div>
             <Button
               variant={pendingGroups ? 'default' : 'ghost'}
-              className={`w-full mt-3 ${pendingGroups ? '' : 'text-gray-500'}`}
+              className={`w-full mt-3 ${pendingGroups ? '' : 'text-muted-foreground'}`}
               onClick={() => setPendingCountry(null)}
             >
               {pendingGroups ? 'Done' : 'Cancel'}
@@ -987,13 +987,13 @@ function ListDetailPanel({
 
   return (
     <SidePanel onClose={onClose}>
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-200">
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onBack}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1 min-w-0">
-          <h3 className="font-medium text-gray-900 truncate">{nameValue}</h3>
-          <p className="text-xs text-gray-500">{countCountries(editSelections)} countries</p>
+          <h3 className="font-medium text-foreground truncate">{nameValue}</h3>
+          <p className="text-xs text-muted-foreground">{countCountries(editSelections)} countries</p>
         </div>
         <Button
           variant="ghost"
@@ -1013,7 +1013,7 @@ function ListDetailPanel({
       </div>
 
       {/* Add Country Search */}
-      <div className="px-4 py-2 border-b border-gray-100">
+      <div className="px-4 py-2 border-b border-border">
         <DropdownMenu open={showAddCountry} onOpenChange={setShowAddCountry}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="w-full h-8 text-xs justify-start">
@@ -1038,23 +1038,23 @@ function ListDetailPanel({
             />
             <div className="max-h-48 overflow-y-auto">
               {countrySearch.length === 0 ? (
-                <p className="text-xs text-gray-400 text-center py-2">
+                <p className="text-xs text-muted-foreground text-center py-2">
                   Type to search countries...
                 </p>
               ) : availableCountries.length === 0 ? (
-                <p className="text-xs text-gray-400 text-center py-2">
+                <p className="text-xs text-muted-foreground text-center py-2">
                   No matches found
                 </p>
               ) : (
                 availableCountries.map((country) => (
                   <button
                     key={country.code}
-                    className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-gray-100 rounded"
+                    className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-muted rounded"
                     onClick={() => handleAddCountry(country.code, country.name)}
                   >
                     <span>{getFlagEmoji(country.code)}</span>
                     <span>{country.name}</span>
-                    <span className="text-gray-400 text-xs ml-auto">{country.code}</span>
+                    <span className="text-muted-foreground text-xs ml-auto">{country.code}</span>
                   </button>
                 ))
               )}
@@ -1068,7 +1068,7 @@ function ListDetailPanel({
           {/* Groups Section */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h4 className="text-sm font-medium text-gray-700">Groups</h4>
+              <h4 className="text-sm font-medium text-foreground/80">Groups</h4>
               <Button
                 variant="ghost"
                 size="sm"
@@ -1082,7 +1082,7 @@ function ListDetailPanel({
 
             {/* Add Group Form */}
             {showAddGroup && (
-              <div className="mb-3 p-3 bg-gray-50 rounded-lg space-y-2">
+              <div className="mb-3 p-3 bg-muted/50 rounded-lg space-y-2">
                 <Input
                   placeholder="Group name..."
                   value={newGroupName}
@@ -1120,13 +1120,13 @@ function ListDetailPanel({
 
             {/* Group List */}
             {editGroups.length === 0 && !showAddGroup && (
-              <p className="text-xs text-gray-400 mb-3">No groups yet. Countries will be red by default.</p>
+              <p className="text-xs text-muted-foreground mb-3">No groups yet. Countries will be red by default.</p>
             )}
 
             {groupedCountries.map(({ group, countries, count }) => (
               <div key={group.id} className="mb-3">
                 {editingGroupId === group.id ? (
-                  <div className="p-2 bg-gray-50 rounded-lg space-y-2 mb-2">
+                  <div className="p-2 bg-muted/50 rounded-lg space-y-2 mb-2">
                     <Input
                       value={editGroupName}
                       onChange={(e) => setEditGroupName(e.target.value)}
@@ -1155,12 +1155,12 @@ function ListDetailPanel({
                   </div>
                 ) : (
                   <div
-                    className="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-50 group"
+                    className="flex items-center gap-2 p-2 rounded-lg hover:bg-muted/50 group"
                     style={{ borderLeft: `4px solid ${group.color}` }}
                   >
                     <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
                     <span className="text-sm font-medium flex-1">{group.name}</span>
-                    <span className="text-xs text-gray-400">{count}</span>
+                    <span className="text-xs text-muted-foreground">{count}</span>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1172,7 +1172,7 @@ function ListDetailPanel({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100 text-red-500 [@media(hover:none)]:opacity-100"
+                      className="h-6 w-6 opacity-0 group-hover:opacity-100 text-red-400 [@media(hover:none)]:opacity-100"
                       onClick={() => handleRemoveGroup(group.id)}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -1199,7 +1199,7 @@ function ListDetailPanel({
           {/* Ungrouped Countries */}
           {ungroupedCountries.length > 0 && (
             <div>
-              <h4 className="text-sm font-medium text-gray-700 mb-2">
+              <h4 className="text-sm font-medium text-foreground/80 mb-2">
                 {editGroups.length > 0 ? 'Ungrouped' : 'Countries'}
               </h4>
               {ungroupedCountries.map(({ row, regions }) => (
@@ -1217,12 +1217,12 @@ function ListDetailPanel({
           )}
 
           {editSelections.length === 0 && (
-            <p className="text-center text-gray-500 text-sm py-4">Click countries on the globe to add them</p>
+            <p className="text-center text-muted-foreground text-sm py-4">Click countries on the globe to add them</p>
           )}
         </div>
       </ScrollArea>
 
-      <div className="p-4 border-t border-gray-200">
+      <div className="p-4 border-t border-border">
         <Button className="w-full" onClick={onSave} disabled={isSaving}>
           {isSaving ? 'Saving...' : 'Save changes'}
         </Button>
@@ -1236,7 +1236,7 @@ function ListDetailPanel({
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">Name</label>
+              <label className="text-sm font-medium text-foreground/80">Name</label>
               <Input
                 value={nameValue}
                 onChange={(e) => setNameValue(e.target.value)}
@@ -1245,7 +1245,7 @@ function ListDetailPanel({
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">Description</label>
+              <label className="text-sm font-medium text-foreground/80">Description</label>
               <Textarea
                 placeholder="Add a description for this list..."
                 value={descriptionValue}
@@ -1275,8 +1275,8 @@ function ListDetailPanel({
             <div className="flex items-center justify-between">
               <Label htmlFor="share-public" className="cursor-pointer flex-1">
                 <div>
-                  <span className="text-sm font-medium text-gray-900">Public</span>
-                  <p className="text-xs text-gray-500 font-normal">Anyone with the link can view</p>
+                  <span className="text-sm font-medium text-foreground">Public</span>
+                  <p className="text-xs text-muted-foreground font-normal">Anyone with the link can view</p>
                 </div>
               </Label>
               <Switch
@@ -1304,8 +1304,8 @@ function ListDetailPanel({
             <div className="flex items-center justify-between">
               <Label htmlFor="share-discoverable" className="cursor-pointer flex-1">
                 <div>
-                  <span className="text-sm font-medium text-gray-900">Discoverable</span>
-                  <p className="text-xs text-gray-500 font-normal">Appears on the public browse page</p>
+                  <span className="text-sm font-medium text-foreground">Discoverable</span>
+                  <p className="text-xs text-muted-foreground font-normal">Appears on the public browse page</p>
                 </div>
               </Label>
               <Switch
@@ -1361,26 +1361,26 @@ function CountryItemEdit({ country, regions = [], groups, onRemove, onUpdateGrou
 
   return (
     <div
-      className={isRegion ? 'bg-white rounded-md p-2 mt-1.5' : 'bg-gray-50 rounded-lg p-3 ml-2 mb-2'}
+      className={isRegion ? 'bg-card rounded-md p-2 mt-1.5' : 'bg-muted/50 rounded-lg p-3 ml-2 mb-2'}
       style={{ borderLeft: `4px solid ${country.color}` }}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           {isRegion ? (
-            <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{country.region_code!.split('-')[1]}</span>
+            <span className="text-[10px] font-semibold text-muted-foreground border border-border rounded px-1">{country.region_code!.split('-')[1]}</span>
           ) : (
             <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
           )}
-          <span className="font-medium text-gray-900 text-sm">{country.country_name}</span>
+          <span className="font-medium text-foreground text-sm">{country.country_name}</span>
           {regions.length > 0 && (
-            <span className="text-xs text-gray-400 shrink-0">{regionNoun(country.country_code, regions.length)}</span>
+            <span className="text-xs text-muted-foreground shrink-0">{regionNoun(country.country_code, regions.length)}</span>
           )}
         </div>
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
-            className={`h-6 w-6 ${country.notes ? 'text-amber-500' : 'text-gray-400'}`}
+            className={`h-6 w-6 ${country.notes ? 'text-amber-500' : 'text-muted-foreground'}`}
             onClick={() => { setNotesValue(country.notes); setShowNotesDialog(true) }}
             title="Edit notes"
           >
@@ -1390,12 +1390,12 @@ function CountryItemEdit({ country, regions = [], groups, onRemove, onUpdateGrou
             <Button
               variant="ghost"
               size="icon"
-              className="h-6 w-6 text-gray-400"
+              className="h-6 w-6 text-muted-foreground"
               onClick={() => setShowGroupSelect(!showGroupSelect)}
               title="Change group"
             >
               <div
-                className="w-4 h-4 rounded-full border-2 border-gray-300"
+                className="w-4 h-4 rounded-full border-2 border-border"
                 style={{ backgroundColor: country.color }}
               />
             </Button>
@@ -1403,7 +1403,7 @@ function CountryItemEdit({ country, regions = [], groups, onRemove, onUpdateGrou
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 text-gray-400 hover:text-red-500"
+            className="h-6 w-6 text-muted-foreground hover:text-red-400"
             onClick={() => onRemove(key)}
             title={!isRegion && REGION_COUNTRIES[country.country_code] ? `Remove ${country.country_name} and all its ${REGION_COUNTRIES[country.country_code].noun[1]}` : 'Remove'}
           >
@@ -1414,14 +1414,14 @@ function CountryItemEdit({ country, regions = [], groups, onRemove, onUpdateGrou
 
       {/* Notes preview */}
       {country.notes && (
-        <p className="text-xs text-gray-500 mt-1 truncate">{country.notes}</p>
+        <p className="text-xs text-muted-foreground mt-1 truncate">{country.notes}</p>
       )}
 
       {/* Group selector */}
       {showGroupSelect && groups.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2">
           <button
-            className={`px-2 py-1 text-xs rounded border ${!country.group_id ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}
+            className={`px-2 py-1 text-xs rounded border ${!country.group_id ? 'border-blue-500 bg-blue-500/10' : 'border-border'}`}
             onClick={() => { onUpdateGroup(key, null); setShowGroupSelect(false) }}
           >
             None
@@ -1429,7 +1429,7 @@ function CountryItemEdit({ country, regions = [], groups, onRemove, onUpdateGrou
           {groups.map((g) => (
             <button
               key={g.id}
-              className={`px-2 py-1 text-xs rounded border flex items-center gap-1 ${country.group_id === g.id ? 'border-gray-800 bg-gray-100' : 'border-gray-200'}`}
+              className={`px-2 py-1 text-xs rounded border flex items-center gap-1 ${country.group_id === g.id ? 'border-foreground bg-muted' : 'border-border'}`}
               onClick={() => { onUpdateGroup(key, g.id); setShowGroupSelect(false) }}
             >
               <div className="w-2 h-2 rounded-full" style={{ backgroundColor: g.color }} />
@@ -1485,7 +1485,7 @@ function PickedCount({ list, countryCode, groupId }: { list: UnsavedCountrySelec
   const rows = list.filter(s => s.country_code === countryCode && (s.group_id ?? null) === groupId)
   if (rows.length === 0) return null
   const regions = rows.filter(s => s.region_code).length
-  return <span className="ml-auto text-xs text-gray-400">{regions > 0 ? regionNoun(countryCode, regions) : 'whole country'}</span>
+  return <span className="ml-auto text-xs text-muted-foreground">{regions > 0 ? regionNoun(countryCode, regions) : 'whole country'}</span>
 }
 
 function getFlagEmoji(countryCode: string): string {

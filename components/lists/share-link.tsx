@@ -78,19 +78,19 @@ export function ShareLink({ listId, listName, isPublic }: { listId: string; list
   }
 
   return (
-    <div className={`rounded-md border border-gray-200 bg-gray-50 p-3 ${isPublic ? "" : "opacity-60"}`}>
-      <p className="text-xs text-gray-500 mb-1.5">
+    <div className={`rounded-md border border-border bg-muted/50 p-3 ${isPublic ? "" : "opacity-60"}`}>
+      <p className="text-xs text-muted-foreground mb-1.5">
         {isPublic ? "Public link" : "Turn on Public so others can open this link"}
       </p>
       <p
-        className="font-mono text-xs text-gray-900 bg-white border border-gray-200 rounded px-2 py-1.5 break-all select-all"
+        className="font-mono text-xs text-foreground bg-card border border-border rounded px-2 py-1.5 break-all select-all"
         aria-label="Public link"
       >
         {url}
       </p>
       <div className="flex gap-2 mt-2">
         <Button variant="outline" size="sm" className="flex-1" disabled={!isPublic} onClick={handleCopy}>
-          {copied ? <Check className="h-3.5 w-3.5 mr-1.5 text-green-600" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
+          {copied ? <Check className="h-3.5 w-3.5 mr-1.5 text-green-400" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
           {copied ? "Copied" : "Copy link"}
         </Button>
         {canShare && (

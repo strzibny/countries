@@ -133,13 +133,13 @@ export default function ListsPage() {
                 <DropdownMenuLabel className="font-normal">
                   <div className="flex flex-col space-y-1">
                     <p className="text-sm font-medium leading-none">{profile?.full_name || 'User'}</p>
-                    <p className="text-xs leading-none text-gray-500">{profile?.email}</p>
+                    <p className="text-xs leading-none text-muted-foreground">{profile?.email}</p>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <AccountMenuItems />
                 <DropdownMenuItem
-                  className="cursor-pointer text-red-600 focus:text-red-600"
+                  className="cursor-pointer text-red-400 focus:text-red-400"
                   onClick={() => signOut()}
                 >
                   <LogOut className="mr-2 h-4 w-4" />

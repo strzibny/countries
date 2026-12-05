@@ -8,11 +8,11 @@ import { SignInError } from "@/components/auth/sign-in-error"
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <div className="flex items-center justify-center gap-2 mb-4">
-            <div className="h-10 w-10 rounded-lg bg-gray-900 flex items-center justify-center">
+            <div className="h-10 w-10 rounded-lg bg-blue-600 flex items-center justify-center">
               <span className="text-white font-bold text-lg">S</span>
             </div>
           </div>
@@ -28,9 +28,9 @@ export default function LoginPage() {
           <GoogleSignInButton className="w-full" size="lg" />
         </CardContent>
         <CardFooter className="flex justify-center">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
-            <Link href="/register" className="text-gray-900 hover:underline font-medium">
+            <Link href="/register" className="text-foreground hover:underline font-medium">
               Sign up
             </Link>
           </p>

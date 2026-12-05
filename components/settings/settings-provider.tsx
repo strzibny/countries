@@ -82,16 +82,16 @@ function SettingsDialog({ tab, onTabChange }: { tab: SettingsTab | null; onTabCh
 
         {isLoading ? (
           <div className="flex justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
         ) : !user ? (
-          <div className="space-y-4 py-2 text-center text-sm text-gray-600">
+          <div className="space-y-4 py-2 text-center text-sm text-foreground/80">
             <p>Sign in to edit your profile and manage API keys.</p>
             <GoogleSignInButton className="w-full" />
           </div>
         ) : (
           <div className="space-y-5">
-            <div role="tablist" className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+            <div role="tablist" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
               {TABS.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -100,7 +100,7 @@ function SettingsDialog({ tab, onTabChange }: { tab: SettingsTab | null; onTabCh
                   aria-selected={tab === id}
                   onClick={() => onTabChange(id)}
                   className={`flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    tab === id ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                    tab === id ? "bg-card text-foreground shadow-sm" : "text-foreground/80 hover:text-foreground"
                   }`}
                 >
                   <Icon className="h-4 w-4" />

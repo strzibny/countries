@@ -85,7 +85,7 @@ export function UserActions({ user }: { user: { id: string; email: string; suspe
             <DialogHeader>
               <DialogTitle>{COPY[confirm].title}</DialogTitle>
               <DialogDescription>
-                <span className="font-medium text-gray-900">{user.email}</span>
+                <span className="font-medium text-foreground">{user.email}</span>
                 <br />
                 {COPY[confirm].body}
               </DialogDescription>

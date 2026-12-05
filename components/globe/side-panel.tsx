@@ -63,7 +63,7 @@ export function SidePanel({ children, onClose }: { children: ReactNode; onClose?
   return (
     <div
       ref={sheetRef}
-      className="absolute inset-x-0 bottom-0 z-10 h-[70dvh] rounded-t-2xl overflow-hidden bg-white shadow-xl flex flex-col md:inset-x-auto md:right-0 md:top-16 md:bottom-auto md:w-80 md:h-[calc(100dvh-4rem)] md:rounded-none"
+      className="absolute inset-x-0 bottom-0 z-10 h-[70dvh] rounded-t-2xl overflow-hidden bg-card border-t md:border-t-0 md:border-l border-border shadow-xl flex flex-col md:inset-x-auto md:right-0 md:top-16 md:bottom-auto md:w-80 md:h-[calc(100dvh-4rem)] md:rounded-none"
       style={{
         transform: offset ? `translateY(${offset}px)` : undefined,
         transition: dragging ? 'none' : `transform ${CLOSE_MS}ms ease-out`,
@@ -80,7 +80,7 @@ export function SidePanel({ children, onClose }: { children: ReactNode; onClose?
         onPointerCancel={onPointerCancel}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); close() } }}
       >
-        <span className="h-1.5 w-12 rounded-full bg-gray-300" />
+        <span className="h-1.5 w-12 rounded-full bg-muted-foreground/40" />
       </div>
       {children}
     </div>

@@ -48,7 +48,7 @@ export function ProfileSettings() {
         <div className="space-y-2">
           <Label htmlFor="fullName">Full name</Label>
           <div className="relative">
-            <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               id="fullName"
               type="text"
@@ -63,10 +63,10 @@ export function ProfileSettings() {
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input id="email" type="email" value={profile?.email || ""} className="pl-10 bg-gray-50" disabled />
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input id="email" type="email" value={profile?.email || ""} className="pl-10 bg-muted/50" disabled />
           </div>
-          <p className="text-xs text-gray-500">Email cannot be changed.</p>
+          <p className="text-xs text-muted-foreground">Email cannot be changed.</p>
         </div>
 
         <Button type="submit" disabled={isSaving}>
@@ -79,12 +79,12 @@ export function ProfileSettings() {
 
       <dl className="space-y-3 text-sm">
         <div>
-          <dt className="font-medium text-gray-900">Account ID</dt>
-          <dd className="text-gray-500 font-mono text-xs break-all">{profile?.id}</dd>
+          <dt className="font-medium text-foreground">Account ID</dt>
+          <dd className="text-muted-foreground font-mono text-xs break-all">{profile?.id}</dd>
         </div>
         <div>
-          <dt className="font-medium text-gray-900">Member since</dt>
-          <dd className="text-gray-500">
+          <dt className="font-medium text-foreground">Member since</dt>
+          <dd className="text-muted-foreground">
             {profile?.created_at
               ? new Date(profile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
               : "N/A"}

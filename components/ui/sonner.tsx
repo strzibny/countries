@@ -7,15 +7,12 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react"
-import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
-
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme="dark"
       className="toaster group"
       // Not bottom-right: there toasts covered the list panel's Save button (and a
       // hovered toast never closes, so the next save click kept landing on it)
@@ -23,7 +20,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           // Errors (e.g. "Too many requests") in shades of red
-          error: "!bg-red-50 !border-red-200 !text-red-900 [&_[data-description]]:!text-red-700 [&_[data-icon]]:!text-red-600",
+          error: "!bg-red-950 !border-red-900 !text-red-100 [&_[data-description]]:!text-red-300 [&_[data-icon]]:!text-red-400",
         },
       }}
       icons={{

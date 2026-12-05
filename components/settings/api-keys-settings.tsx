@@ -102,11 +102,11 @@ export function ApiKeysSettings() {
 
   return (
     <div className="space-y-6">
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-foreground/80">
           Use a key to manage your lists from scripts and other apps. Send it as the{" "}
           <code className="font-mono text-xs">x-api-key</code> header or as{" "}
           <code className="font-mono text-xs">Authorization: Bearer &lt;key&gt;</code>.{" "}
-          <Link href="/docs/api" className="text-blue-600 hover:underline">
+          <Link href="/docs/api" className="text-blue-400 hover:underline">
             Read the API docs
           </Link>
         </p>
@@ -144,17 +144,17 @@ export function ApiKeysSettings() {
 
         {isLoading ? (
           <div className="flex justify-center py-4">
-            <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         ) : keys.length === 0 ? (
-          <p className="text-sm text-gray-500">You don&apos;t have any API keys yet.</p>
+          <p className="text-sm text-muted-foreground">You don&apos;t have any API keys yet.</p>
         ) : (
           <ul className="divide-y rounded-md border">
             {keys.map((key) => (
               <li key={key.id} className="flex items-center justify-between gap-4 p-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{key.name || "Unnamed key"}</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-muted-foreground">
                     <span className="font-mono">{key.start}…</span>
                     {" · "}Created {formatDate(key.createdAt)}
                     {" · "}

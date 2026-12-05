@@ -23,7 +23,7 @@ export function AuthDialog({ open, onOpenChange, mode }: AuthDialogProps) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader className="text-center">
           <div className="flex items-center justify-center gap-2 mb-4">
-            <div className="h-10 w-10 rounded-lg bg-gray-900 flex items-center justify-center">
+            <div className="h-10 w-10 rounded-lg bg-blue-600 flex items-center justify-center">
               <span className="text-white font-bold text-lg">S</span>
             </div>
           </div>
@@ -39,7 +39,7 @@ export function AuthDialog({ open, onOpenChange, mode }: AuthDialogProps) {
         <div className="flex flex-col gap-4 py-4">
           <GoogleSignInButton className="w-full" size="lg" />
           {!isSignIn && (
-            <p className="text-xs text-center text-gray-500">
+            <p className="text-xs text-center text-muted-foreground">
               By signing up, you agree to our Terms of Service and Privacy Policy
             </p>
           )}

@@ -184,13 +184,13 @@ export default function PublicListPage() {
                     <DropdownMenuLabel className="font-normal">
                       <div className="flex flex-col space-y-1">
                         <p className="text-sm font-medium leading-none">{profile?.full_name || 'User'}</p>
-                        <p className="text-xs leading-none text-gray-500">{profile?.email}</p>
+                        <p className="text-xs leading-none text-muted-foreground">{profile?.email}</p>
                       </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     <AccountMenuItems />
                     <DropdownMenuItem
-                      className="cursor-pointer text-red-600 focus:text-red-600"
+                      className="cursor-pointer text-red-400 focus:text-red-400"
                       onClick={() => signOut()}
                     >
                       <LogOut className="mr-2 h-4 w-4" />
@@ -230,26 +230,26 @@ export default function PublicListPage() {
         {!showPanel && (
           <button
             onClick={() => setShowPanel(true)}
-            className="absolute inset-x-3 bottom-3 md:inset-x-auto md:bottom-6 md:right-6 z-10 bg-white rounded-xl md:rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 hover:shadow-xl transition-shadow md:max-w-xs"
+            className="absolute inset-x-3 bottom-3 md:inset-x-auto md:bottom-6 md:right-6 z-10 bg-card/90 backdrop-blur border border-border rounded-xl md:rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 hover:shadow-xl transition-shadow md:max-w-xs"
           >
             <div className="text-left flex-1">
-              <p className="font-medium text-gray-900 truncate">{list.name}</p>
-              <p className="text-xs text-gray-500">
+              <p className="font-medium text-foreground truncate">{list.name}</p>
+              <p className="text-xs text-muted-foreground">
                 {countCountries(list.countries)} {countCountries(list.countries) === 1 ? 'country' : 'countries'} • by {list.owner_name}
               </p>
             </div>
-            <ChevronRight className="hidden md:block h-5 w-5 text-gray-400 flex-shrink-0" />
-            <ChevronUp className="md:hidden h-5 w-5 text-gray-400 flex-shrink-0" />
+            <ChevronRight className="hidden md:block h-5 w-5 text-muted-foreground flex-shrink-0" />
+            <ChevronUp className="md:hidden h-5 w-5 text-muted-foreground flex-shrink-0" />
           </button>
         )}
 
         {/* Side panel */}
         {showPanel && (
           <SidePanel onClose={() => setShowPanel(false)}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <div className="flex-1 min-w-0">
-                <h3 className="font-medium text-gray-900 truncate">{list.name}</h3>
-                <div className="flex items-center gap-1 text-xs text-gray-500">
+                <h3 className="font-medium text-foreground truncate">{list.name}</h3>
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
                   <User className="h-3 w-3" />
                   <span>{list.owner_name}</span>
                 </div>
@@ -260,8 +260,8 @@ export default function PublicListPage() {
             </div>
 
             {list.description && (
-              <div className="px-4 py-3 border-b border-gray-200">
-                <p className="text-sm text-gray-600">{list.description}</p>
+              <div className="px-4 py-3 border-b border-border">
+                <p className="text-sm text-foreground/80">{list.description}</p>
               </div>
             )}
 
@@ -271,39 +271,39 @@ export default function PublicListPage() {
                   <div key={color}>
                     <div className="flex items-center gap-2 mb-2" style={{ borderLeft: `4px solid ${color}`, paddingLeft: '8px' }}>
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
-                      <span className="text-sm font-medium text-gray-700">{countries.length} countries</span>
+                      <span className="text-sm font-medium text-foreground/80">{countries.length} countries</span>
                     </div>
                     {countries.map(({ row: country, regions }) => (
                       <div
                         key={rowKey(country)}
-                        className="bg-gray-50 rounded-lg p-3 ml-3 mb-2"
+                        className="bg-muted/50 rounded-lg p-3 ml-3 mb-2"
                         style={{ borderLeft: `4px solid ${colorOf(country)}` }}
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-lg">{getFlagEmoji(country.country_code)}</span>
-                          <span className="font-medium text-gray-900 text-sm">{country.country_name}</span>
+                          <span className="font-medium text-foreground text-sm">{country.country_name}</span>
                           {country.region_code && (
-                            <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{country.region_code}</span>
+                            <span className="text-[10px] font-semibold text-muted-foreground border border-border rounded px-1">{country.region_code}</span>
                           )}
                           {regions.length > 0 && (
-                            <span className="text-xs text-gray-400">{regionNoun(country.country_code, regions.length)}</span>
+                            <span className="text-xs text-muted-foreground">{regionNoun(country.country_code, regions.length)}</span>
                           )}
                         </div>
                         {country.notes && (
-                          <p className="text-sm text-gray-600 mt-1">{country.notes}</p>
+                          <p className="text-sm text-foreground/80 mt-1">{country.notes}</p>
                         )}
                         {regions.map((region) => (
                           <div
                             key={rowKey(region)}
-                            className="bg-white rounded-md p-2 mt-1.5"
+                            className="bg-card rounded-md p-2 mt-1.5"
                             style={{ borderLeft: `4px solid ${colorOf(region)}` }}
                           >
                             <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-semibold text-gray-500 border border-gray-200 rounded px-1">{region.region_code!.split('-')[1]}</span>
-                              <span className="font-medium text-gray-900 text-sm">{region.country_name}</span>
+                              <span className="text-[10px] font-semibold text-muted-foreground border border-border rounded px-1">{region.region_code!.split('-')[1]}</span>
+                              <span className="font-medium text-foreground text-sm">{region.country_name}</span>
                             </div>
                             {region.notes && (
-                              <p className="text-sm text-gray-600 mt-1">{region.notes}</p>
+                              <p className="text-sm text-foreground/80 mt-1">{region.notes}</p>
                             )}
                           </div>
                         ))}
@@ -313,12 +313,12 @@ export default function PublicListPage() {
                 ))}
 
                 {list.countries.length === 0 && (
-                  <p className="text-center text-gray-500 text-sm">No countries in this list</p>
+                  <p className="text-center text-muted-foreground text-sm">No countries in this list</p>
                 )}
               </div>
             </ScrollArea>
 
-            <div className="p-4 border-t border-gray-200">
+            <div className="p-4 border-t border-border">
               <Link href="/" className="block">
                 <Button className="w-full">Make your own</Button>
               </Link>

@@ -345,12 +345,12 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
           if (!region && country.region) {
             const picked = [...selected].filter(k => k.startsWith(`${country.code}-`)).length
             if (picked) extra = `<div class="text-xs text-gray-300 mt-1">${regionNoun(country.code, picked)}</div>`
-            extra += `<div class="text-xs text-gray-400 mt-1">Click to pick ${REGION_COUNTRIES[country.code]?.noun[1] ?? 'regions'}</div>`
+            extra += `<div class="text-xs text-muted-foreground mt-1">Click to pick ${REGION_COUNTRIES[country.code]?.noun[1] ?? 'regions'}</div>`
           }
           tooltip.innerHTML = `
             <div class="bg-gray-900/95 text-white px-3 py-2 rounded-lg shadow-lg">
               <div class="font-medium">${region ? region.name : country.name}</div>
-              <div class="text-xs text-gray-400">${region ? region.code : country.code}</div>
+              <div class="text-xs text-muted-foreground">${region ? region.code : country.code}</div>
               ${selected.has(target) ? '<div class="text-xs text-blue-300 mt-1">Selected</div>' : ''}
               ${extra}
             </div>`
@@ -561,7 +561,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
       <div className={`w-full h-full flex items-center justify-center bg-gray-950 rounded-lg ${className}`}>
         <div className="text-center text-white px-6">
           <p className="text-lg font-medium">WebGL is not available</p>
-          <p className="text-sm text-gray-400 mt-2">
+          <p className="text-sm text-muted-foreground mt-2">
             Your browser or device does not support WebGL, which is required to display the 3D globe.
             Try enabling hardware acceleration in your browser settings or using a different browser.
           </p>
@@ -583,43 +583,43 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
         <Button
           variant="outline"
           size="icon"
-          className="h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
+          className="h-10 w-10 bg-card/90 hover:bg-accent border-border shadow-lg"
           onClick={handleToggleRotation}
           title={isRotating ? "Pause rotation (Space)" : "Resume rotation (Space)"}
         >
           {isRotating ? (
-            <Pause className="h-4 w-4 text-gray-700" />
+            <Pause className="h-4 w-4 text-foreground/80" />
           ) : (
-            <Play className="h-4 w-4 text-gray-700" />
+            <Play className="h-4 w-4 text-foreground/80" />
           )}
         </Button>
-        <div className="hidden md:block h-px bg-gray-300 mx-2" />
+        <div className="hidden md:block h-px bg-muted-foreground/40 mx-2" />
         <Button
           variant="outline"
           size="icon"
-          className="hidden md:inline-flex h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
+          className="hidden md:inline-flex h-10 w-10 bg-card/90 hover:bg-accent border-border shadow-lg"
           onClick={handleZoomIn}
           title="Zoom in"
         >
-          <Plus className="h-5 w-5 text-gray-700" />
+          <Plus className="h-5 w-5 text-foreground/80" />
         </Button>
         <Button
           variant="outline"
           size="icon"
-          className="hidden md:inline-flex h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
+          className="hidden md:inline-flex h-10 w-10 bg-card/90 hover:bg-accent border-border shadow-lg"
           onClick={handleZoomOut}
           title="Zoom out"
         >
-          <Minus className="h-5 w-5 text-gray-700" />
+          <Minus className="h-5 w-5 text-foreground/80" />
         </Button>
         <Button
           variant="outline"
           size="icon"
-          className="h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
+          className="h-10 w-10 bg-card/90 hover:bg-accent border-border shadow-lg"
           onClick={handleResetView}
           title="Reset view"
         >
-          <RotateCcw className="h-4 w-4 text-gray-700" />
+          <RotateCcw className="h-4 w-4 text-foreground/80" />
         </Button>
       </div>
     </div>

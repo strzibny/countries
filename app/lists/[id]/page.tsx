@@ -122,7 +122,7 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
     )
   }
@@ -142,11 +142,11 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
             </Button>
           </Link>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{list.name}</h1>
+            <h1 className="text-2xl font-bold text-foreground">{list.name}</h1>
             {list.description && (
-              <p className="text-gray-500 mt-1">{list.description}</p>
+              <p className="text-muted-foreground mt-1">{list.description}</p>
             )}
-            <p className="text-sm text-gray-400 mt-2">
+            <p className="text-sm text-muted-foreground mt-2">
               {countCountries(list.countries)} {countCountries(list.countries) === 1 ? 'country' : 'countries'}
             </p>
           </div>
@@ -161,10 +161,10 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
 
       {/* Countries */}
       {list.countries.length === 0 ? (
-        <div className="text-center py-12 bg-gray-50 rounded-lg border border-dashed border-gray-200">
-          <Globe className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No countries yet</h3>
-          <p className="text-gray-500 mb-4">Add countries to this list using the globe editor</p>
+        <div className="text-center py-12 bg-muted/50 rounded-lg border border-dashed border-border">
+          <Globe className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-foreground mb-2">No countries yet</h3>
+          <p className="text-muted-foreground mb-4">Add countries to this list using the globe editor</p>
           <Link href={`/`}>
             <Button>
               <Pencil className="h-4 w-4 mr-2" />
@@ -182,13 +182,13 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
                     <span className="text-2xl">{getFlagEmoji(country.country_code)}</span>
                     <div>
                       <CardTitle className="text-base">{country.country_name}</CardTitle>
-                      <p className="text-xs text-gray-400">{country.region_code ?? country.country_code}</p>
+                      <p className="text-xs text-muted-foreground">{country.region_code ?? country.country_code}</p>
                     </div>
                   </div>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity text-gray-400 hover:text-red-500"
+                    className="h-8 w-8 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity text-muted-foreground hover:text-red-400"
                     onClick={() => handleRemoveCountry(country.id)}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -211,15 +211,15 @@ export default function ListDetailPage({ params }: { params: Promise<{ id: strin
                         }
                       }}
                     />
-                    <p className="text-xs text-gray-400">Press Cmd+Enter to save, Escape to cancel</p>
+                    <p className="text-xs text-muted-foreground">Press Cmd+Enter to save, Escape to cancel</p>
                   </div>
                 ) : (
                   <div
-                    className="min-h-[40px] text-sm text-gray-600 cursor-pointer hover:bg-gray-50 rounded p-2 -m-2"
+                    className="min-h-[40px] text-sm text-foreground/80 cursor-pointer hover:bg-muted/50 rounded p-2 -m-2"
                     onClick={() => setEditingNotes(country.id)}
                   >
                     {country.notes || (
-                      <span className="text-gray-400 italic">Click to add notes...</span>
+                      <span className="text-muted-foreground italic">Click to add notes...</span>
                     )}
                   </div>
                 )}
