@@ -148,14 +148,14 @@ export default function PublicListPage() {
           <div className="flex shrink-0 items-center gap-2 md:gap-4">
             <Button
               variant="outline"
-              className="hidden md:inline-flex bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
+              className="hidden md:inline-flex bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white"
               onClick={() => setShowAboutDialog(true)}
             >
               <Info className="h-4 w-4 mr-1" />
               About
             </Button>
             <Link href="/directory" className="hidden md:block">
-              <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+              <Button variant="outline" className="bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white">
                 <List className="h-4 w-4 mr-1" />
                 Public lists
               </Button>
@@ -164,7 +164,7 @@ export default function PublicListPage() {
             {user ? (
               <>
                 <Link href="/lists" aria-label="My lists">
-                  <Button variant="outline" className="max-md:size-9 max-md:px-0 bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+                  <Button variant="outline" className="max-md:size-9 max-md:px-0 bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white">
                     <Globe className="h-4 w-4 md:mr-1" />
                     <span className="hidden md:inline">My lists</span>
                   </Button>
@@ -201,7 +201,7 @@ export default function PublicListPage() {
               </>
             ) : (
               <Link href="/">
-                <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+                <Button variant="outline" className="bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white">
                   Make your own
                 </Button>
               </Link>

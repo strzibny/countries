@@ -22,7 +22,7 @@ export function MobileNavMenu({ onAbout, children }: { onAbout: () => void; chil
         <Button
           variant="outline"
           size="icon"
-          className="md:hidden bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
+          className="md:hidden bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white"
           aria-label="Menu"
         >
           <Menu className="h-4 w-4" />

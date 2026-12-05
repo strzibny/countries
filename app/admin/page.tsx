@@ -111,7 +111,7 @@ export default async function AdminPage({
                   className="border-white/20 bg-white/10 pl-9 text-white placeholder:text-white/40"
                 />
               </div>
-              <Button type="submit" variant="outline" className="border-white/20 bg-white/10 text-white hover:bg-white hover:text-gray-900">
+              <Button type="submit" variant="outline" className="border-transparent bg-white/10 text-white hover:bg-gray-700 hover:text-white">
                 Search
               </Button>
             </form>

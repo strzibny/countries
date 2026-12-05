@@ -100,20 +100,20 @@ export default function ListsPage() {
           <div className="flex items-center gap-4">
             <Button
               variant="outline"
-              className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
+              className="bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white"
               onClick={() => setShowAboutDialog(true)}
             >
               <Info className="h-4 w-4 mr-1" />
               About
             </Button>
             <Link href="/directory">
-              <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+              <Button variant="outline" className="bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white">
                 <List className="h-4 w-4 mr-1" />
                 Public lists
               </Button>
             </Link>
             <Link href="/lists">
-              <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900 border-white/40">
+              <Button variant="outline" className="bg-gray-600 border-transparent text-white hover:bg-gray-600 hover:text-white">
                 <Globe className="h-4 w-4 mr-1" />
                 My lists
               </Button>

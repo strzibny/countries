@@ -17,7 +17,7 @@ export function GroupFilter({ groups, activeGroup, onGroupChange }: GroupFilterP
         onClick={() => onGroupChange(null)}
         className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
           activeGroup === null
-            ? 'bg-white text-gray-900 shadow-lg'
+            ? 'bg-gray-600 text-white shadow-lg ring-1 ring-white/40'
             : 'bg-white/10 text-white/80 hover:bg-white/20'
         }`}
       >
@@ -29,7 +29,7 @@ export function GroupFilter({ groups, activeGroup, onGroupChange }: GroupFilterP
           onClick={() => onGroupChange(group.id)}
           className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
             activeGroup === group.id
-              ? 'bg-white text-gray-900 shadow-lg'
+              ? 'bg-gray-600 text-white shadow-lg ring-1 ring-white/40'
               : 'bg-white/10 text-white/80 hover:bg-white/20'
           }`}
         >

@@ -105,7 +105,7 @@ export default function ApiDocsPage() {
           rename them, share them, and add or remove countries. Requests and responses are JSON.
         </p>
         <Link href="/?settings=api-keys" className="inline-block mt-6">
-          <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+          <Button variant="outline" className="bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white">
             <KeyRound className="h-4 w-4" />
             Get an API key
           </Button>

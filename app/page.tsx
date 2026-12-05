@@ -447,14 +447,14 @@ export default function Home() {
             <div className="flex shrink-0 items-center gap-2 md:gap-4">
               <Button
                 variant="outline"
-                className="hidden md:inline-flex bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
+                className="hidden md:inline-flex bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white"
                 onClick={() => setShowAboutDialog(true)}
               >
                 <Info className="h-4 w-4 mr-1" />
                 About
               </Button>
               <Link href="/directory" className="hidden md:block">
-                <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+                <Button variant="outline" className="bg-white/10 border-transparent text-white hover:bg-gray-700 hover:text-white">
                   <List className="h-4 w-4 mr-1" />
                   Public lists
                 </Button>
@@ -475,10 +475,10 @@ export default function Home() {
                   <Button
                     variant="outline"
                     aria-label="My lists"
-                    className={`border-white/20 max-md:size-9 max-md:px-0 ${
+                    className={`border-transparent max-md:size-9 max-md:px-0 ${
                       panelView === 'lists' || panelView === 'list-detail'
-                        ? 'bg-white text-gray-900'
-                        : 'bg-white/10 text-white hover:bg-white hover:text-gray-900'
+                        ? 'bg-gray-600 text-white'
+                        : 'bg-white/10 text-white hover:bg-gray-700 hover:text-white'
                     }`}
                     onClick={() => setPanelView(panelView === 'lists' || panelView === 'list-detail' ? 'none' : 'lists')}
                   >
@@ -519,7 +519,7 @@ export default function Home() {
                 <>
                   <Button
                     variant="ghost"
-                    className="text-white hover:bg-white hover:text-gray-900"
+                    className="text-white hover:bg-gray-700 hover:text-white"
                     onClick={() => { setAuthMode('signin'); setShowAuthDialog(true) }}
                   >
                     Sign in
