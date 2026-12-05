@@ -210,7 +210,7 @@ export default function ListsPage() {
                   <span>Updated {new Date(list.updated_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
                 </div>
                 <button
-                  className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity text-white/30 hover:text-red-400"
+                  className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity text-white/30 hover:text-red-400"
                   onClick={(e) => handleDeleteList(list.id, e)}
                 >
                   <Trash2 className="h-4 w-4" />

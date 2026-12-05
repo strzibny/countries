@@ -10,9 +10,11 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { CountryGroup, DEFAULT_COLOR } from '@/types/database'
 import { countCountries, regionNoun, rowKey, selectionKey } from '@/lib/regions'
 import { filterByGroup, globeColors, sectionOf } from '@/lib/selections'
-import { Globe, ChevronRight, X, User, Info, List, LogOut } from 'lucide-react'
+import { Globe, ChevronRight, ChevronUp, X, User, Info, List, LogOut } from 'lucide-react'
 import Link from 'next/link'
 import { AboutDialog } from '@/components/about-dialog'
+import { MobileNavMenu } from '@/components/mobile-nav-menu'
+import { SidePanel } from '@/components/globe/side-panel'
 import { AccountMenuItems } from '@/components/account-menu-items'
 import {
   DropdownMenu,
@@ -121,16 +123,16 @@ export default function PublicListPage() {
     [color, sectionOf(list.countries, c => colorOf(c) === color)] as const)
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-gray-950">
+    <div className="h-dvh w-screen overflow-hidden bg-gray-950">
       {/* Header */}
       <header className="absolute top-0 left-0 right-0 z-20 bg-gradient-to-b from-gray-900/80 to-transparent">
-        <div className="flex h-16 items-center justify-between px-6">
-          <div className="pt-2">
+        <div className="flex h-16 items-center justify-between gap-2 px-4 md:px-6">
+          <div className="pt-2 min-w-0">
             <Link href="/" className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
+              <div className="h-8 w-8 shrink-0 rounded-lg bg-blue-600 flex items-center justify-center">
                 <Globe className="h-4 w-4 text-white" />
               </div>
-              <span className="text-xl font-semibold text-white">
+              <span className="text-lg md:text-xl font-semibold text-white truncate">
                 MyCountryList
               </span>
             </Link>
@@ -143,27 +145,28 @@ export default function PublicListPage() {
               by Josef
             </a>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-2 md:gap-4">
             <Button
               variant="outline"
-              className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
+              className="hidden md:inline-flex bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
               onClick={() => setShowAboutDialog(true)}
             >
               <Info className="h-4 w-4 mr-1" />
               About
             </Button>
-            <Link href="/directory">
+            <Link href="/directory" className="hidden md:block">
               <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
                 <List className="h-4 w-4 mr-1" />
                 Public lists
               </Button>
             </Link>
+            <MobileNavMenu onAbout={() => setShowAboutDialog(true)} />
             {user ? (
               <>
-                <Link href="/lists">
-                  <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
-                    <Globe className="h-4 w-4 mr-1" />
-                    My lists
+                <Link href="/lists" aria-label="My lists">
+                  <Button variant="outline" className="max-md:size-9 max-md:px-0 bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+                    <Globe className="h-4 w-4 md:mr-1" />
+                    <span className="hidden md:inline">My lists</span>
                   </Button>
                 </Link>
                 <DropdownMenu>
@@ -227,7 +230,7 @@ export default function PublicListPage() {
         {!showPanel && (
           <button
             onClick={() => setShowPanel(true)}
-            className="absolute bottom-6 right-6 z-10 bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 hover:shadow-xl transition-shadow max-w-xs"
+            className="absolute inset-x-3 bottom-3 md:inset-x-auto md:bottom-6 md:right-6 z-10 bg-white rounded-xl md:rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 hover:shadow-xl transition-shadow md:max-w-xs"
           >
             <div className="text-left flex-1">
               <p className="font-medium text-gray-900 truncate">{list.name}</p>
@@ -235,13 +238,14 @@ export default function PublicListPage() {
                 {countCountries(list.countries)} {countCountries(list.countries) === 1 ? 'country' : 'countries'} • by {list.owner_name}
               </p>
             </div>
-            <ChevronRight className="h-5 w-5 text-gray-400 flex-shrink-0" />
+            <ChevronRight className="hidden md:block h-5 w-5 text-gray-400 flex-shrink-0" />
+            <ChevronUp className="md:hidden h-5 w-5 text-gray-400 flex-shrink-0" />
           </button>
         )}
 
         {/* Side panel */}
         {showPanel && (
-          <div className="absolute top-16 right-0 w-80 z-10 bg-white shadow-xl flex flex-col" style={{ height: 'calc(100vh - 4rem)' }}>
+          <SidePanel onClose={() => setShowPanel(false)}>
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
               <div className="flex-1 min-w-0">
                 <h3 className="font-medium text-gray-900 truncate">{list.name}</h3>
@@ -319,7 +323,7 @@ export default function PublicListPage() {
                 <Button className="w-full">Make your own</Button>
               </Link>
             </div>
-          </div>
+          </SidePanel>
         )}
       </div>
 

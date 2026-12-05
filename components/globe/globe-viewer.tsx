@@ -579,7 +579,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
       )}
 
       {/* Globe Controls */}
-      <div className="absolute bottom-6 left-6 flex flex-col gap-2">
+      <div className="absolute bottom-24 left-3 md:bottom-6 md:left-6 flex flex-col gap-2">
         <Button
           variant="outline"
           size="icon"
@@ -593,11 +593,11 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
             <Play className="h-4 w-4 text-gray-700" />
           )}
         </Button>
-        <div className="h-px bg-gray-300 mx-2" />
+        <div className="hidden md:block h-px bg-gray-300 mx-2" />
         <Button
           variant="outline"
           size="icon"
-          className="h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
+          className="hidden md:inline-flex h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
           onClick={handleZoomIn}
           title="Zoom in"
         >
@@ -606,7 +606,7 @@ export function GlobeViewer({ selectedCountries, countryColors = {}, onCountryCl
         <Button
           variant="outline"
           size="icon"
-          className="h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
+          className="hidden md:inline-flex h-10 w-10 bg-white/90 hover:bg-white border-gray-200 shadow-lg"
           onClick={handleZoomOut}
           title="Zoom out"
         >

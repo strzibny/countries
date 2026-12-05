@@ -18,11 +18,13 @@ import { GlobeViewer } from '@/components/globe/globe-viewer'
 import { GroupFilter } from '@/components/globe/group-filter'
 import { CountryPanel } from '@/components/globe/country-panel'
 import { SavePromptDialog } from '@/components/globe/save-prompt-dialog'
+import { SidePanel, isDesktop } from '@/components/globe/side-panel'
+import { MobileNavMenu } from '@/components/mobile-nav-menu'
 import { AuthDialog } from '@/components/auth/auth-dialog'
 import { useUnsavedSelections } from '@/hooks/use-unsaved-selections'
 import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/hooks/use-toast'
-import { Globe, ChevronRight, X, LogOut, List, Plus, Trash2, ChevronLeft, Check, Pencil, Share2, MessageSquare, FileText, Search, Info } from 'lucide-react'
+import { Globe, ChevronRight, ChevronUp, X, LogOut, List, Plus, Trash2, ChevronLeft, Check, Pencil, Share2, MessageSquare, FileText, Search, Info } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { CountryListWithCount, CountryListWithCountries, UnsavedCountrySelection, CountryGroup, DEFAULT_COLOR, GROUP_COLORS } from '@/types/database'
@@ -283,13 +285,20 @@ export default function Home() {
     setFocus({ country: countryCode, group: groupId })
   }, [allSelections, addToActive])
 
+  // After a globe pick, show the selection (or the list being edited). On phones the
+  // panel is a bottom sheet over the globe, so a closed one stays closed: the bottom bar
+  // shows the count instead.
+  const showPanelAfterPick = useCallback(() => {
+    setPanelView(v => (v === 'none' && !isDesktop()) ? 'none' : editingListId ? 'list-detail' : 'selection')
+  }, [editingListId])
+
   const handleCountryClick = useCallback((countryCode: string, countryName: string) => {
     const action = globeClickAction(countryCode, activeGroup, activeGroups.length)
     if (action.kind === 'focus') enterFocus(countryCode, countryName, action.groupId)
     else if (action.kind === 'toggle') toggleInActive(countryCode, countryName, action.groupId)
     else setPendingCountry({ countryCode, countryName, focusAfter: action.kind === 'choose-focus-group' })
-    setPanelView(editingListId ? 'list-detail' : 'selection')
-  }, [activeGroups.length, activeGroup, enterFocus, toggleInActive, editingListId])
+    showPanelAfterPick()
+  }, [activeGroups.length, activeGroup, enterFocus, toggleInActive, showPanelAfterPick])
 
   const handleRegionClick = useCallback((regionCode: string, regionName: string, countryCode: string) => {
     if (!focus) return
@@ -300,8 +309,8 @@ export default function Home() {
       const countryName = ALL_COUNTRIES.find(c => c.code === countryCode)?.name ?? countryCode
       addToActive({ countryCode, countryName, region: { code: regionCode, name: regionName } }, focus.group)
     }
-    setPanelView(editingListId ? 'list-detail' : 'selection')
-  }, [focus, allSelections, removeFromActive, addToActive, editingListId])
+    showPanelAfterPick()
+  }, [focus, allSelections, removeFromActive, addToActive, showPanelAfterPick])
 
   // Escape leaves the zoomed-in country
   useEffect(() => {
@@ -412,16 +421,16 @@ export default function Home() {
   const focusGroup = focus?.group ? activeGroups.find(g => g.id === focus.group) ?? null : null
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-gray-950">
+    <div className="h-dvh w-screen overflow-hidden bg-gray-950">
       {/* Header */}
       <header className="absolute top-0 left-0 right-0 z-20 bg-gradient-to-b from-gray-900/80 to-transparent">
-        <div className="flex h-16 items-center justify-between px-6">
-            <div className="pt-2">
+        <div className="flex h-16 items-center justify-between gap-2 px-4 md:px-6">
+            <div className="pt-2 min-w-0">
               <Link href="/" className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
+                <div className="h-8 w-8 shrink-0 rounded-lg bg-blue-600 flex items-center justify-center">
                   <Globe className="h-4 w-4 text-white" />
                 </div>
-                <span className="text-xl font-semibold text-white">
+                <span className="text-lg md:text-xl font-semibold text-white truncate">
                   MyCountryList
                 </span>
               </Link>
@@ -434,34 +443,46 @@ export default function Home() {
                 by Josef
               </a>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex shrink-0 items-center gap-2 md:gap-4">
               <Button
                 variant="outline"
-                className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
+                className="hidden md:inline-flex bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
                 onClick={() => setShowAboutDialog(true)}
               >
                 <Info className="h-4 w-4 mr-1" />
                 About
               </Button>
-              <Link href="/directory">
+              <Link href="/directory" className="hidden md:block">
                 <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
                   <List className="h-4 w-4 mr-1" />
                   Public lists
                 </Button>
               </Link>
+              <MobileNavMenu onAbout={() => setShowAboutDialog(true)}>
+                {!user && (
+                  <DropdownMenuItem
+                    className="cursor-pointer"
+                    onClick={() => { setAuthMode('signup'); setShowAuthDialog(true) }}
+                  >
+                    <Plus className="mr-2 h-4 w-4" />
+                    Get started
+                  </DropdownMenuItem>
+                )}
+              </MobileNavMenu>
               {user ? (
                 <>
                   <Button
                     variant="outline"
-                    className={`border-white/20 ${
+                    aria-label="My lists"
+                    className={`border-white/20 max-md:size-9 max-md:px-0 ${
                       panelView === 'lists' || panelView === 'list-detail'
                         ? 'bg-white text-gray-900'
                         : 'bg-white/10 text-white hover:bg-white hover:text-gray-900'
                     }`}
                     onClick={() => setPanelView(panelView === 'lists' || panelView === 'list-detail' ? 'none' : 'lists')}
                   >
-                    <List className="h-4 w-4 mr-2" />
-                    My lists
+                    <List className="h-4 w-4 md:mr-2" />
+                    <span className="hidden md:inline">My lists</span>
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -503,7 +524,7 @@ export default function Home() {
                     Sign in
                   </Button>
                   <Button
-                    className="bg-blue-600 hover:bg-blue-700"
+                    className="hidden md:inline-flex bg-blue-600 hover:bg-blue-700"
                     onClick={() => { setAuthMode('signup'); setShowAuthDialog(true) }}
                   >
                     Get started
@@ -527,13 +548,13 @@ export default function Home() {
 
         {/* Zoomed into a country: pick its regions for one group */}
         {focus && focusCountry && (
-          <div className="absolute top-20 left-1/2 -translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg pl-4 pr-2 py-2 flex items-center gap-3">
+          <div className="absolute top-16 inset-x-2 md:top-20 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg pl-3 md:pl-4 pr-2 py-2 flex items-center gap-2 md:gap-3">
             <span className="text-xl">{getFlagEmoji(focusCountry)}</span>
-            <div className="text-sm">
-              <div className="flex items-center gap-2">
-                <p className="font-medium text-gray-900">{focusCountryName}</p>
+            <div className="text-sm min-w-0 flex-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <p className="font-medium text-gray-900 truncate">{focusCountryName}</p>
                 {activeGroups.length > 0 && (
-                  <label className="flex items-center gap-1.5 rounded-md border border-gray-200 pl-2 pr-1 py-0.5 text-xs text-gray-700" title="Group you're picking for">
+                  <label className="flex shrink-0 items-center gap-1.5 rounded-md border border-gray-200 pl-2 pr-1 py-0.5 text-xs text-gray-700" title="Group you're picking for">
                     <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: focusGroup?.color ?? DEFAULT_COLOR }} />
                     <select
                       className="bg-transparent outline-none cursor-pointer"
@@ -546,7 +567,7 @@ export default function Home() {
                   </label>
                 )}
               </div>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-gray-500 truncate">
                 {!focusCountrySelected
                   ? activeGroups.length > 0 ? 'Not in this group yet' : 'Not in your list'
                   : focusRegionCount > 0
@@ -562,8 +583,8 @@ export default function Home() {
                 onClick={() => removeFromActive(rowKeyOf(focusCountry, null, focus.group))}
                 title={`Remove ${focusCountryName}${focusRegionCount > 0 ? ` and its ${REGION_COUNTRIES[focusCountry]?.noun[1] ?? 'regions'}` : ''}${focusGroup ? ` from ${focusGroup.name}` : ''}`}
               >
-                <Trash2 className="h-4 w-4 mr-1" />
-                Remove
+                <Trash2 className="h-4 w-4 sm:mr-1" />
+                <span className="hidden sm:inline">Remove</span>
               </Button>
             ) : (
               <Button
@@ -572,7 +593,7 @@ export default function Home() {
                 onClick={() => addToActive({ countryCode: focusCountry, countryName: focusCountryName }, focus.group)}
               >
                 <Plus className="h-4 w-4 mr-1" />
-                Add whole country
+                Add<span className="hidden sm:inline">&nbsp;whole country</span>
               </Button>
             )}
             <Button size="sm" variant="outline" onClick={() => setFocus(null)} title="Back to world (Esc)">
@@ -592,7 +613,7 @@ export default function Home() {
         {panelView === 'none' && !editingListId && selections.length > 0 && (
           <button
             onClick={() => setPanelView('selection')}
-            className="absolute bottom-6 right-6 z-10 bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 hover:shadow-xl transition-shadow"
+            className="hidden md:flex absolute bottom-6 right-6 z-10 bg-white rounded-lg shadow-lg px-4 py-3 items-center gap-3 hover:shadow-xl transition-shadow"
           >
             <div className="flex -space-x-2">
               {[...new Set(selections.filter(s => !s.region_code).map(s => s.country_code))].slice(0, 3).map((code) => (
@@ -613,19 +634,19 @@ export default function Home() {
 
         {/* Instructions overlay (when no selections and not editing) */}
         {selections.length === 0 && !editingListId && isHydrated && panelView !== 'lists' && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg px-6 py-4 text-center">
-            <h2 className="text-lg font-semibold text-gray-900 mb-1">
+          <div className="absolute bottom-3 inset-x-3 md:bottom-6 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-10 bg-white/95 rounded-lg shadow-lg px-4 py-3 md:px-6 md:py-4 text-center">
+            <h2 className="text-base md:text-lg font-semibold text-gray-900 mb-1">
               Create your country list
             </h2>
             <p className="text-gray-600 text-sm">
-              Click on countries to select them, then save your list
+              <span className="md:hidden">Tap</span><span className="hidden md:inline">Click</span> on countries to select them, then save your list
             </p>
           </div>
         )}
 
         {/* Side panel - Selection */}
         {panelView === 'selection' && !editingListId && (
-          <div className="absolute top-16 right-0 w-80 z-10 bg-white shadow-xl flex flex-col" style={{ height: 'calc(100vh - 4rem)' }}>
+          <SidePanel onClose={() => setPanelView('none')}>
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
               <h3 className="font-medium text-gray-900">Your Selection</h3>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPanelView('none')}>
@@ -648,12 +669,12 @@ export default function Home() {
                 showSaveButton={selections.length > 0}
               />
             </div>
-          </div>
+          </SidePanel>
         )}
 
         {/* Side panel - Lists */}
         {panelView === 'lists' && (
-          <div className="absolute top-16 right-0 w-80 z-10 bg-white shadow-xl flex flex-col" style={{ height: 'calc(100vh - 4rem)' }}>
+          <SidePanel onClose={() => setPanelView('none')}>
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
               <h3 className="font-medium text-gray-900">My lists</h3>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPanelView('none')}>
@@ -688,7 +709,7 @@ export default function Home() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500"
+                          className="h-8 w-8 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 text-gray-400 hover:text-red-500"
                           onClick={(e) => { e.stopPropagation(); handleDeleteList(list.id) }}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -699,7 +720,7 @@ export default function Home() {
                 </div>
               )}
             </ScrollArea>
-          </div>
+          </SidePanel>
         )}
 
         {/* Side panel - List Detail/Edit */}
@@ -720,7 +741,7 @@ export default function Home() {
 
         {/* Bottom CTA - for new selections only */}
         {selections.length > 0 && !editingListId && panelView !== 'selection' && (
-          <div className="absolute bottom-6 left-32 z-10">
+          <div className="hidden md:block absolute bottom-6 left-32 z-10">
             <Button
               size="lg"
               className="bg-blue-600 hover:bg-blue-700 shadow-lg"
@@ -730,6 +751,40 @@ export default function Home() {
             </Button>
           </div>
         )}
+
+        {/* Phones: the panel stays closed while picking; this bar shows the count and opens it */}
+        {panelView === 'none' && (editingListId ? selectedList : selections.length > 0) && (() => {
+          const rows = editingListId ? editSelections : selections
+          const count = countCountries(rows)
+          return (
+            <div className="md:hidden absolute inset-x-3 bottom-3 z-10 flex items-center gap-2 rounded-xl bg-white shadow-lg p-2 pl-3">
+              <button
+                className="flex flex-1 min-w-0 items-center gap-3 text-left"
+                onClick={() => setPanelView(editingListId ? 'list-detail' : 'selection')}
+              >
+                <div className="flex -space-x-2 shrink-0">
+                  {[...new Set(rows.filter(s => !s.region_code).map(s => s.country_code))].slice(-3).map((code) => (
+                    <span key={code} className="text-xl">{getFlagEmoji(code)}</span>
+                  ))}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p key={count} className="font-medium text-gray-900 truncate animate-in zoom-in-90 duration-300">
+                    {count} {count === 1 ? 'country' : 'countries'}
+                  </p>
+                  <p className="text-xs text-gray-500 truncate">
+                    {editingListId ? selectedList?.name : 'Tap to view'}
+                  </p>
+                </div>
+                <ChevronUp className="h-5 w-5 text-gray-400 shrink-0" />
+              </button>
+              {!editingListId && (
+                <Button className="bg-blue-600 hover:bg-blue-700" onClick={handleSaveClick}>
+                  Save
+                </Button>
+              )}
+            </div>
+          )
+        })()}
       </div>
 
       {/* Save Dialog */}
@@ -930,13 +985,13 @@ function ListDetailPanel({
   })
 
   return (
-    <div className="absolute top-16 right-0 w-80 z-10 bg-white shadow-xl flex flex-col" style={{ height: 'calc(100vh - 4rem)' }}>
+    <SidePanel onClose={onClose}>
       <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-200">
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onBack}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <div className="flex-1">
-          <h3 className="font-medium text-gray-900">{nameValue}</h3>
+        <div className="flex-1 min-w-0">
+          <h3 className="font-medium text-gray-900 truncate">{nameValue}</h3>
           <p className="text-xs text-gray-500">{countCountries(editSelections)} countries</p>
         </div>
         <Button
@@ -1108,7 +1163,7 @@ function ListDetailPanel({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                      className="h-6 w-6 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                       onClick={() => startEditGroup(group)}
                     >
                       <Pencil className="h-3 w-3" />
@@ -1116,7 +1171,7 @@ function ListDetailPanel({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100 text-red-500"
+                      className="h-6 w-6 opacity-0 group-hover:opacity-100 text-red-500 [@media(hover:none)]:opacity-100"
                       onClick={() => handleRemoveGroup(group.id)}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -1299,7 +1354,7 @@ function ListDetailPanel({
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </SidePanel>
   )
 }
 

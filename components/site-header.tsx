@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Globe, Info, List, LogOut } from "lucide-react"
 import { AboutDialog } from "@/components/about-dialog"
+import { MobileNavMenu } from "@/components/mobile-nav-menu"
 import { AccountMenuItems } from "@/components/account-menu-items"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -33,13 +34,13 @@ export function SiteHeader({ sticky = false }: { sticky?: boolean }) {
   return (
     <>
       <header className={sticky ? "sticky top-0 z-40 border-b border-white/10 bg-gray-900/95 backdrop-blur" : undefined}>
-        <div className="flex h-16 items-center justify-between px-6">
-          <div className="pt-2">
+        <div className="flex h-16 items-center justify-between gap-2 px-4 md:px-6">
+          <div className="pt-2 min-w-0">
             <Link href="/" className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
+              <div className="h-8 w-8 shrink-0 rounded-lg bg-blue-600 flex items-center justify-center">
                 <Globe className="h-4 w-4 text-white" />
               </div>
-              <span className="text-xl font-semibold text-white">
+              <span className="text-lg md:text-xl font-semibold text-white truncate">
                 MyCountryList
               </span>
             </Link>
@@ -52,27 +53,28 @@ export function SiteHeader({ sticky = false }: { sticky?: boolean }) {
               by Josef
             </a>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-2 md:gap-4">
             <Button
               variant="outline"
-              className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
+              className="hidden md:inline-flex bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900"
               onClick={() => setShowAboutDialog(true)}
             >
               <Info className="h-4 w-4 mr-1" />
               About
             </Button>
-            <Link href="/directory">
+            <Link href="/directory" className="hidden md:block">
               <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
                 <List className="h-4 w-4 mr-1" />
                 Public lists
               </Button>
             </Link>
+            <MobileNavMenu onAbout={() => setShowAboutDialog(true)} />
             {user ? (
               <>
-                <Link href="/lists">
-                  <Button variant="outline" className="bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
-                    <Globe className="h-4 w-4 mr-1" />
-                    My lists
+                <Link href="/lists" aria-label="My lists">
+                  <Button variant="outline" className="max-md:size-9 max-md:px-0 bg-white/10 border-white/20 text-white hover:bg-white hover:text-gray-900">
+                    <Globe className="h-4 w-4 md:mr-1" />
+                    <span className="hidden md:inline">My lists</span>
                   </Button>
                 </Link>
                 <DropdownMenu>
