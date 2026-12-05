@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useToast } from '@/hooks/use-toast'
 import { CountryListWithCount } from '@/types/database'
+import { ShareLink } from '@/components/lists/share-link'
 
 interface ListCardProps {
   list: CountryListWithCount
@@ -175,30 +176,7 @@ export function ListCard({ list: initialList, onDelete }: ListCardProps) {
                 }}
               />
             </div>
-            {list.is_public && (
-              <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
-                <p className="text-xs text-gray-500 mb-1.5">Public link</p>
-                <div className="flex items-center gap-2">
-                  <input
-                    readOnly
-                    value={typeof window !== 'undefined' ? `${window.location.origin}/directory/${list.id}` : `/directory/${list.id}`}
-                    className="text-xs bg-white border border-gray-200 rounded px-2 py-1.5 flex-1 min-w-0 overflow-hidden text-ellipsis outline-none"
-                    onFocus={(e) => e.target.select()}
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/directory/${list.id}`)
-                      toast({ title: 'Link copied' })
-                    }}
-                  >
-                    Copy
-                  </Button>
-                </div>
-              </div>
-            )}
+            <ShareLink listId={list.id} listName={list.name} isPublic={list.is_public} />
           </div>
         </DialogContent>
       </Dialog>
