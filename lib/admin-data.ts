@@ -1,5 +1,6 @@
 import { all, get, isUuid, now, run } from '@/lib/db'
 import { ADMIN_EMAIL } from '@/lib/admin'
+import { deleteAccount } from '@/lib/account-data'
 
 // Queries behind /admin. The page and its actions check isAdmin() first; these don't.
 
@@ -122,11 +123,11 @@ export function unsuspendUser(userId: string): AdminActionResult {
   return { ok: true }
 }
 
-/** Delete a user and everything of theirs (sessions, accounts, API keys, lists, countries cascade). */
+/** Delete a user and everything of theirs (see deleteAccount). */
 export function deleteUser(userId: string): AdminActionResult {
   const t = target(userId)
   if (!t.ok) return t
-  run('DELETE FROM profiles WHERE id = ?', userId)
+  deleteAccount(userId)
   return { ok: true }
 }
 

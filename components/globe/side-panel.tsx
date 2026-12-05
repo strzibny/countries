@@ -7,6 +7,15 @@ export const DESKTOP_QUERY = '(min-width: 768px)'
 
 export const isDesktop = () => typeof window !== 'undefined' && window.matchMedia(DESKTOP_QUERY).matches
 
+/**
+ * Which panel to show after a pick on the globe. On desktop the panel opens to `target`.
+ * On phones the panel is a bottom sheet over the globe, so a closed one stays closed
+ * (the bottom bar shows the count) and an open one switches to `target`.
+ */
+export function panelAfterPick<V extends string>(current: V | 'none', target: V, desktop: boolean): V | 'none' {
+  return current === 'none' && !desktop ? 'none' : target
+}
+
 /** Pulled further than this (px), or flicked faster than this (px/ms), the sheet closes. */
 const CLOSE_DISTANCE = 100
 const CLOSE_VELOCITY = 0.5

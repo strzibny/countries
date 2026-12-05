@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/hooks/use-toast"
+import { DeleteAccount } from "@/components/settings/delete-account"
 
 export function ProfileSettings() {
   const { profile, refreshProfile } = useAuth()
@@ -91,6 +92,8 @@ export function ProfileSettings() {
           </dd>
         </div>
       </dl>
+
+      {profile?.email && <DeleteAccount email={profile.email} />}
     </div>
   )
 }

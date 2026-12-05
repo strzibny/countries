@@ -18,7 +18,7 @@ import { GlobeViewer } from '@/components/globe/globe-viewer'
 import { GroupFilter } from '@/components/globe/group-filter'
 import { CountryPanel } from '@/components/globe/country-panel'
 import { SavePromptDialog } from '@/components/globe/save-prompt-dialog'
-import { SidePanel, isDesktop } from '@/components/globe/side-panel'
+import { SidePanel, isDesktop, panelAfterPick } from '@/components/globe/side-panel'
 import { MobileNavMenu } from '@/components/mobile-nav-menu'
 import { ShareLink } from '@/components/lists/share-link'
 import { AuthDialog } from '@/components/auth/auth-dialog'
@@ -290,7 +290,7 @@ export default function Home() {
   // panel is a bottom sheet over the globe, so a closed one stays closed: the bottom bar
   // shows the count instead.
   const showPanelAfterPick = useCallback(() => {
-    setPanelView(v => (v === 'none' && !isDesktop()) ? 'none' : editingListId ? 'list-detail' : 'selection')
+    setPanelView(v => panelAfterPick(v, editingListId ? 'list-detail' : 'selection', isDesktop()))
   }, [editingListId])
 
   const handleCountryClick = useCallback((countryCode: string, countryName: string) => {

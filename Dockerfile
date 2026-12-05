@@ -1,14 +1,18 @@
 # syntax=docker/dockerfile:1
 
+# Same Node as local development (.tool-versions); bump both together.
 # Debian slim (glibc) rather than Alpine: better-sqlite3 ships prebuilt binaries for it.
-FROM node:24-bookworm-slim AS base
+ARG NODE_VERSION=24.23.0
+FROM node:${NODE_VERSION}-trixie-slim AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # ---- deps
 FROM base AS deps
 COPY package.json package-lock.json ./
-RUN npm ci
+# Exactly the lockfile; npm's download cache survives between builds
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund
 
 # ---- build
 FROM base AS build
@@ -16,6 +20,7 @@ FROM base AS build
 ARG NEXT_PUBLIC_APP_URL
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 COPY --from=deps /app/node_modules ./node_modules
+# .dockerignore keeps secrets and local data (.env*, .data, storage) out of this copy
 COPY . .
 RUN npm run build
 
@@ -26,17 +31,25 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     DATABASE_PATH=/app/storage/production.sqlite3
 
-# sqlite3 CLI for inspecting the production DB (`kamal db`) and taking backups
-RUN apt-get update && apt-get install -y --no-install-recommends sqlite3 \
+# Debian security updates published since the base image was built, and the sqlite3
+# CLI for inspecting the production DB (`kamal db`) and taking backups
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends sqlite3 \
  && rm -rf /var/lib/apt/lists/*
-RUN groupadd --system app && useradd --system --gid app app \
- && mkdir -p /app/storage && chown app:app /app/storage
-COPY --from=build --chown=app:app /app/.next/standalone ./
-COPY --from=build --chown=app:app /app/.next/static ./.next/static
-COPY --from=build --chown=app:app /app/public ./public
+
+# The app runs as an unprivileged user. Its code is owned by root, so a compromised
+# process can't rewrite the server; it can write only the database and Next's cache.
+# uid/gid 999 is pinned: the production volume's files are owned by it (it's what
+# `useradd --system` gave on earlier images), so a new base image must not change it.
+RUN groupadd --system --gid 999 app && useradd --system --uid 999 --gid app --no-create-home app
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
 # Migration runner + SQL files (better-sqlite3 is already in the standalone node_modules)
-COPY --from=build --chown=app:app /app/db ./db
-COPY --from=build --chown=app:app /app/scripts ./scripts
+COPY --from=build /app/db ./db
+COPY --from=build /app/scripts ./scripts
+RUN mkdir -p /app/storage /app/.next/cache && chown app:app /app/storage /app/.next/cache
 
 USER app
 EXPOSE 3000

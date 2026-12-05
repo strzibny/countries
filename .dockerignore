@@ -1,11 +1,31 @@
-.git
-.next
-node_modules
+# Everything here stays out of the Docker build context (the Dockerfile's `COPY . .`).
+
+# Secrets and private data: never in an image or the builder's layer cache
 .env*
 !.env.example
 .kamal
+.data
+storage
+*.sqlite3
+*.sqlite3-*
+*.pem
+
+# Rebuilt inside the image
+.git
+.next
+node_modules
+*.tsbuildinfo
+
+# Not needed to build or run the app
 .claude
 config/deploy.yml
 Dockerfile
-*.tsbuildinfo
+.dockerignore
 coverage
+tests
+TODO
+README.md
+AGENTS.md
+.DS_Store
+.tool-versions
+.nvmrc

@@ -1,5 +1,9 @@
+import { headers } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
+import { confirmsDeletion } from '@/lib/account'
+import { deleteAccount } from '@/lib/account-data'
 import { readJson } from '@/lib/api'
+import { auth } from '@/lib/auth'
 import { get, now } from '@/lib/db'
 import { getCurrentUser } from '@/lib/session'
 
@@ -47,5 +51,33 @@ export async function PATCH(request: NextRequest) {
   } catch (error) {
     console.error('Error updating profile:', error)
     return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 })
+  }
+}
+
+// DELETE /api/auth/profile - delete the signed-in user's account and everything in it.
+// Body: { "confirm": "<the account's email>" }. Session only: getCurrentUser() reads the
+// session cookie, never an API key, so a leaked key can't delete the account.
+export async function DELETE(request: Request) {
+  const user = await getCurrentUser()
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const body = await readJson(request)
+  if (body instanceof Response) return body
+  if (!confirmsDeletion(user.email, body.confirm)) {
+    return NextResponse.json({ error: 'Type your email address to confirm' }, { status: 400 })
+  }
+
+  try {
+    // Sign out first: ends the session and gives us the headers that clear its cookies
+    const signOut = await auth.api.signOut({ headers: await headers(), asResponse: true })
+    deleteAccount(user.id)
+    const response = NextResponse.json({ deleted: true })
+    for (const cookie of signOut.headers.getSetCookie()) response.headers.append('set-cookie', cookie)
+    return response
+  } catch (error) {
+    console.error('Error deleting account:', error)
+    return NextResponse.json({ error: 'Failed to delete account' }, { status: 500 })
   }
 }
