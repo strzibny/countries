@@ -7,7 +7,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('.', import.meta.url)) },
   },
   // Component tests render JSX with React's automatic runtime, as Next.js does
-  esbuild: { jsx: 'automatic' },
+  // (Vite 8 transforms with Oxc; this was `esbuild: { jsx: 'automatic' }` before)
+  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     environment: 'node', // component tests opt into jsdom with a `@vitest-environment jsdom` comment
     include: ['tests/**/*.test.{ts,tsx}'],

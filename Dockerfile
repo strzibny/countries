@@ -10,9 +10,13 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # ---- deps
 FROM base AS deps
 COPY package.json package-lock.json ./
-# Exactly the lockfile; npm's download cache survives between builds
+# Exactly the lockfile; npm's download cache survives between builds.
+# --ignore-scripts: no dependency runs code at install time (supply-chain safety), and
+# none needs to here: better-sqlite3 ships prebuilt binaries for every platform (npm ci
+# would otherwise try to compile it with node-gyp); the only install scripts in the
+# tree are fsevents (macOS) and unrs-resolver (ESLint, dev only).
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci --no-audit --no-fund
+    npm ci --ignore-scripts --no-audit --no-fund
 
 # ---- build
 FROM base AS build
