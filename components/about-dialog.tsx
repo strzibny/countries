@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Code, Globe, KeyRound } from "lucide-react"
+import { Code, Globe, KeyRound, Share2 } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useOpenSettings } from "@/components/settings/settings-provider"
 
@@ -9,7 +9,7 @@ export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   const openSettings = useOpenSettings()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[85dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
@@ -40,6 +40,21 @@ export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               <li>Travel bucket list destinations</li>
               <li>Places you&apos;ve lived or worked</li>
               <li>Countries with friends or family</li>
+            </ul>
+          </div>
+          <div className="space-y-2">
+            <p><strong className="text-foreground">Sharing:</strong></p>
+            <p>
+              Lists are private until you share them. Open a list from My lists and tap the
+              {' '}<Share2 className="inline h-3.5 w-3.5 align-[-2px]" aria-label="share" /> share button:
+            </p>
+            <ul className="list-disc list-inside space-y-1 ml-2">
+              <li><strong className="text-foreground">Public</strong>: anyone with the link can view the list (but not edit it). Turn it off and the link stops working.</li>
+              <li><strong className="text-foreground">Discoverable</strong>: the list also appears in{' '}
+                <Link href="/directory" className="text-blue-400 hover:text-blue-300 font-medium" onClick={() => onOpenChange(false)}>Public lists</Link>
+                {' '}for anyone to browse.
+              </li>
+              <li>Copy the link, or share it straight from your phone. In chats and social posts it shows a preview of your map.</li>
             </ul>
           </div>
           <div className="space-y-2">
